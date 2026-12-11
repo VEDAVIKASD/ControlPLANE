@@ -5,7 +5,8 @@ import react from "@vitejs/plugin-react";
 // without CORS setup; point CONSOLE_API_TARGET at wherever
 // console/backend is actually running.
 export default defineConfig({
-  base: "/app/",
+  base: "/",
+  build: { assetsDir: "app/assets" },
   plugins: [react()],
   server: {
     proxy: {
