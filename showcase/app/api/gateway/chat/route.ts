@@ -55,7 +55,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ detail: "Request must include a messages array." }, { status: 400 });
   }
 
-  const input = body as {messages: unknown[]; source?: {type?: string; content?: string}};
+  const input = body as {messages: unknown[]; max_tokens?: number; source?: {type?: string; content?: string}};
+  if (input.max_tokens !== undefined && (!Number.isSafeInteger(input.max_tokens) ||
+      input.max_tokens < 1 || input.max_tokens > 1024)) {
+    return NextResponse.json({detail: "max_tokens must be an integer from 1 to 1024."}, {status: 400});
+  }
   const messages = [];
   for (const message of input.messages) {
     if (!message || typeof message !== "object" || !("role" in message) || message.role !== "user" ||
@@ -89,7 +93,7 @@ export async function POST(request: NextRequest) {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         "X-Request-ID": requestId,
       },
-      body: JSON.stringify({messages, stream: false}),
+      body: JSON.stringify({messages, stream: false, max_tokens: input.max_tokens}),
       redirect: "error",
       cache: "no-store",
       signal,

@@ -123,7 +123,7 @@ def create_app(
     @app.get("/")
     @app.get("/healthz")
     async def healthz():
-        return {
+        result = {
             "status": "ok",
             "service": "controlplane-gateway",
             "deployment": {
@@ -134,6 +134,14 @@ def create_app(
             },
             "tenants": sorted(app.state.policies.keys()),
         }
+        provider = app.state.provider
+        if (
+            os.getenv("VERCEL_ENV") == "preview"
+            and os.getenv("CONTROLPLANE_DIAGNOSE_GATEWAY") == "1"
+            and isinstance(provider, VercelGatewayProvider)
+        ):
+            result["gateway_model"] = provider.fixed_model
+        return result
 
     return app
 
