@@ -22,6 +22,7 @@ class ProviderError(RuntimeError):
         self.code = code
         self.status = status
         self.diagnostics: dict[str, object] = {}
+        self.usage: dict[str, int] = {}
 
 
 class Provider(ABC):

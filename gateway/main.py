@@ -19,6 +19,7 @@ from detectors.hallucination.corpus import load_corpus
 from gateway.middleware.cost_breaker import CostBreaker
 from gateway.providers.antigravity import AntigravityProvider
 from gateway.providers.base import Provider
+from gateway.providers.gemini import GeminiProvider
 from gateway.providers.openai_compatible import OpenAICompatibleProvider, VercelGatewayProvider
 from gateway.routes.chat import router as chat_router
 from ledger.db import get_engine, get_sessionmaker, init_models
@@ -35,6 +36,9 @@ def _build_provider_from_env() -> Provider:
         os.environ.get("UPSTREAM_PROVIDER", "openai_compatible").strip().lower()
     )
     api_key = os.environ.get("UPSTREAM_API_KEY", "")
+
+    if provider_type == "google_gemini":
+        return GeminiProvider()
 
     if provider_type == "vercel_ai_gateway":
         model = os.environ.get("UPSTREAM_DEFAULT_MODEL", "").strip()
@@ -67,7 +71,7 @@ def _build_provider_from_env() -> Provider:
         )
 
     raise ValueError(
-        "UPSTREAM_PROVIDER must be 'antigravity' or 'openai_compatible' or 'vercel_ai_gateway'."
+        "UPSTREAM_PROVIDER must be 'antigravity' or 'openai_compatible' or 'vercel_ai_gateway' or 'google_gemini'."
     )
 
 
@@ -141,6 +145,8 @@ def create_app(
             and isinstance(provider, VercelGatewayProvider)
         ):
             result["gateway_model"] = provider.fixed_model
+        if isinstance(provider, GeminiProvider) and os.getenv("VERCEL_ENV") == "preview":
+            result.update(provider=provider.provider_name, gateway_model=provider.fixed_model)
         return result
 
     return app

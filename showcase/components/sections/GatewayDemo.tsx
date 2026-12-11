@@ -36,7 +36,7 @@ type AuditVerification = "not_checked" | "checking" | "confirmed" | "not_found" 
 type ChatResponse = {
   choices?: Array<{ message?: { role?: string; content?: string | null; tool_calls?: unknown[] } }>;
   model?: string;
-  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number; unattributed_provider_tokens?: number };
+  usage?: { prompt_tokens?: number; completion_tokens?: number; thinking_tokens?: number; total_tokens?: number; unattributed_provider_tokens?: number };
   controlplane?: GatewayMetadata;
 };
 
@@ -336,6 +336,7 @@ export function GatewayDemo() {
                   <div><dt>Audit persistence</dt><dd>{typeof metadata.audit_ms === "number" ? `${metadata.audit_ms.toFixed(0)} ms` : "Unavailable"}</dd></div>
                   <div><dt>Input tokens</dt><dd>{result.usage?.prompt_tokens ?? "Unavailable"}</dd></div>
                   <div><dt>Output tokens</dt><dd>{result.usage?.completion_tokens ?? "Unavailable"}</dd></div>
+                  {result.usage?.thinking_tokens != null && <div><dt>Thinking tokens</dt><dd>{result.usage.thinking_tokens}</dd></div>}
                   {result.usage?.unattributed_provider_tokens != null && <div><dt>Unattributed provider tokens</dt><dd>{result.usage.unattributed_provider_tokens}</dd></div>}
                   <div><dt>Total provider tokens</dt><dd>{result.usage?.total_tokens ?? "Unavailable"}</dd></div>
                   <div><dt className="text-[10px] uppercase tracking-[0.14em] text-white/35">Claims evaluated</dt><dd className="mt-1 font-mono text-xs text-white/75">{metadata.claims?.length ?? 0}</dd></div>

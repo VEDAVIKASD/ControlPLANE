@@ -28,21 +28,23 @@ The endpoint supports one non-streaming completion per request.
 from __future__ import annotations
 
 import asyncio
-import re
 import json
+import re
 import time
 import uuid
 
-from gateway.providers.openai_compatible import VercelGatewayProvider
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from detectors.injection import detect_injection, is_untrusted_role, neutralize
+from detectors.pii.regex_pii import quick_pii_scan
 from gateway.access import principal
 from gateway.middleware.cost_breaker import estimate_tokens
-from gateway.providers.synthetic_demo import SyntheticDemoProvider
 from gateway.providers.base import ProviderError
+from gateway.providers.gemini import GeminiProvider
+from gateway.providers.openai_compatible import VercelGatewayProvider
+from gateway.providers.synthetic_demo import SyntheticDemoProvider
 from ledger.audit import AuditLedger, AuditRecord
 from ledger.models import AuditEvent, RequestReservation, TenantSetting
 from policy.appetite import apply_risk_appetite
@@ -293,7 +295,7 @@ async def _complete(request: Request, request_id: str):
     if error is None and isinstance(upstream_response, dict):
         model_used = upstream_response.get("model") or first_model
     else:
-        model_used = first_model
+        model_used = getattr(provider, "fixed_model", None) or first_model
     calls = [upstream_response]
     governance: GovernanceResult | None = None
     if error is None:
@@ -360,6 +362,11 @@ async def _complete(request: Request, request_id: str):
                         policy,
                         request.app.state.tool_specs,
                     )
+                    if isinstance(provider, GeminiProvider) and (
+                        name not in request.app.state.tool_specs
+                        or (policy.pii.enabled and quick_pii_scan(fn["arguments"]))
+                    ):
+                        tool_decision.decision = Remediation.BLOCK
                     tool_decisions.append(tool_decision)
 
                     bucket = remediation_to_decision(tool_decision.decision)
@@ -371,6 +378,8 @@ async def _complete(request: Request, request_id: str):
                         kept_calls.append(call)
 
             if message is not None:
+                if isinstance(provider, GeminiProvider) and decision_value in (Decision.BLOCK, Decision.ESCALATE):
+                    kept_calls.clear()
                 if kept_calls:
                     message["tool_calls"] = kept_calls
                 else:
@@ -397,17 +406,22 @@ async def _complete(request: Request, request_id: str):
         "rerouted": rerouted,
     }
     reported = [call.get("usage") if isinstance(call, dict) else None for call in calls]
+    if error and error.usage:
+        reported[0] = error.usage
     usage = {}
     for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
         values = [item.get(key) if isinstance(item, dict) else None for item in reported]
         usage[key] = sum(values) if all(type(value) is int and value >= 0 for value in values) else None
+    if provider_name == "google_gemini":
+        thinking = [item.get("thinking_tokens") if isinstance(item, dict) else None for item in reported]
+        usage["thinking_tokens"] = sum(thinking) if all(type(v) is int and v >= 0 for v in thinking) else None
     if error:
         request_action["error_code"] = error.code
         request_action["http_status"] = error.status
         if error.diagnostics:
             request_action["upstream_diagnostics"] = error.diagnostics
     if all(isinstance(usage[key], int) for key in ("prompt_tokens", "completion_tokens", "total_tokens")):
-        remainder = usage["total_tokens"] - usage["prompt_tokens"] - usage["completion_tokens"]
+        remainder = usage["total_tokens"] - usage["prompt_tokens"] - usage["completion_tokens"] - (usage.get("thinking_tokens") or 0)
         if remainder > 0:
             usage["unattributed_provider_tokens"] = remainder
     for field, detail in (("prompt_tokens_details", "cached_tokens"), ("completion_tokens_details", "reasoning_tokens")):

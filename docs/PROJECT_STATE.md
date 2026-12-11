@@ -31,3 +31,23 @@ Hold release. GitHub and the preview both contained af57f2b, one commit after af
 Preview c357839 reported the fixed Vercel Gateway model nvidia/nemotron-3.5-lightning-free. The live catalog listed zero input and output prices. One browser POST capped at 128 output tokens returned 502 after Gateway denied inference with 403. Neon recorded the payment_method hint, matching preview/project/audience claims and an authenticated credits GET returning 200. The team owner must resolve Gateway payment-method eligibility before testing successful output, usage and the submission browser's signed receipt. Billing configuration requires separate owner action.
 
 Preview 44c0bf3 used the existing bearer digest lookup with a supplemental expiring reader scoped to demo-customer_support. The branch-specific sensitive setting CONTROLPLANE_PREVIEW_READERS_JSON holds digest-indexed entries with role, tenant and integer Unix expires_at. The verification grant was cleared from Vercel settings after testing. Immutable verification deployments enforce expiry at request time. See QA_REPORT.md for the hosted evidence.
+
+## Gemini Hydrogen preview
+
+The recovery branch supports direct Google Gemini Developer API inference through the native v1 Interactions REST endpoint. The preview selects google_gemini. The provider pins gemini-4-hydrogen, disables interaction storage, sends one synchronous request, and declares only application functions. The Vercel Gateway, Antigravity and OpenAI-compatible integrations remain selectable.
+
+Configure the following under Vercel project controlplane, Settings → Environment Variables, target Preview, Git branch recovery/consolidate-controlplane. Google AI Studio must show the credential's project on the Free tier with billing disabled before the hosted test. Saving a key requires a fresh preview deployment to pick it up.
+
+| Variable | Value |
+| --- | --- |
+| GEMINI_API_KEY | Owner-supplied Sensitive secret. Keep it on the server. |
+| UPSTREAM_PROVIDER | google_gemini |
+| UPSTREAM_DEFAULT_MODEL | gemini-4-hydrogen (the adapter also pins this in code) |
+| GEMINI_THINKING_LEVEL | Optional, defaults to low. Also accepts medium, high and xhigh. |
+| GEMINI_MAX_OUTPUT_TOKENS | Optional, defaults to 256. Requests can lower this ceiling using max_tokens. |
+| GEMINI_MAX_REQUEST_BYTES | Optional, defaults to 32768 serialized native request bytes. |
+| GEMINI_TIMEOUT_SECONDS | Optional, defaults to 25. Maximum 35 within the gateway deadline. |
+
+Use synthetic data for the free-tier test. The provider skips sampling controls and explicit caching. It never enables server-executed tools, including Search and Maps. For stateless function continuations, echo the governed assistant message including gemini_steps and send tool results with the matching tool_call_id. A schema request uses response_format.type=json_schema with json_schema.schema. Output remains subject to policy remediation.
+
+Hold release until a Free-tier key is confirmed, the preview is redeployed, and a bounded success is matched to its Neon event, verified chain, authorized console and signed browser receipt after refresh. The earlier authorization findings apply to Vercel AI Gateway. Workspace onboarding, tenant key issuance and BYOP require separate post-recovery validation.
