@@ -50,6 +50,7 @@ from fastapi.responses import JSONResponse
 from gateway.access import hosted, principal
 from console.backend.platform import router as platform_router
 from console.backend.workspace_scope import console_scope
+from ledger.receipt import sign_receipt
 from ledger.audit import AuditLedger, AuditRecord, verify_chain
 from ledger.db import get_engine, get_sessionmaker
 from ledger.models import AuditEvent, TenantSetting
@@ -681,7 +682,9 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
                 AuditEvent.id <= event_id).order_by(AuditEvent.id).limit(10001))).all()
             status = "unavailable" if len(prefix) > 10000 else (
                 "verified" if prefix and prefix[-1].id == event_id and verify_chain(prefix) else "failed")
-        return {"request_id": request_id, "persisted": True, "chain": status,
+        signed = sign_receipt(prefix[-1]) if status == "verified" else None
+        return {**({"signed_receipt": signed} if signed else {}),
+                "request_id": request_id, "persisted": True, "chain": status,
                 "decision": prefix[-1].decision if status == "verified" else None, "tenant_id": event_tenant}
 
     @app.get("/api/events/{request_id}")

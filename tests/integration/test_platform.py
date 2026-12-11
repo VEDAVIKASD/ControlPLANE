@@ -99,3 +99,37 @@ def test_workspace_onboarding_and_isolation(tmp_path, monkeypatch):
         assert owner.get(event, headers=audit_bearer).status_code == 401
         assert outsider.post("/api/platform/logout", headers=CSRF).status_code == 204
         assert outsider.get("/api/platform/me").status_code == 401
+
+
+def test_shared_provider_requires_explicit_workspace(monkeypatch):
+    from gateway.platform_access import shared_inference_allowed
+
+    monkeypatch.setenv("CONTROLPLANE_PLATFORM_SHARED_INFERENCE", "1")
+    monkeypatch.delenv("CONTROLPLANE_SHARED_WORKSPACES", raising=False)
+    assert not shared_inference_allowed("first")
+    monkeypatch.setenv("CONTROLPLANE_SHARED_WORKSPACES", "first, second")
+    assert shared_inference_allowed("first") and shared_inference_allowed("second")
+    assert not shared_inference_allowed("other")
+    monkeypatch.setenv("CONTROLPLANE_PLATFORM_SHARED_INFERENCE", "0")
+    assert not shared_inference_allowed("first")
+
+
+def test_signed_receipt_binds_tenant_and_ledger_hash(monkeypatch):
+    import base64
+    import json
+    from types import SimpleNamespace
+    import pytest
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from ledger.receipt import sign_receipt
+
+    key = Ed25519PrivateKey.generate()
+    monkeypatch.setenv("CONTROLPLANE_RECEIPT_SIGNING_KEY", base64.b64encode(key.private_bytes_raw()).decode())
+    event = SimpleNamespace(request_id="request", tenant_id="tenant", policy_name="policy", decision="ALLOW", hash="abc")
+    receipt = sign_receipt(event)
+    payload = base64.b64decode(receipt["payload"])
+    sig = base64.b64decode(receipt["signature"])
+    key.public_key().verify(sig, payload)
+    assert json.loads(payload)["ledger_hash"] == event.hash
+    with pytest.raises(InvalidSignature):
+        key.public_key().verify(sig, payload.replace(b"tenant", b"other"))

@@ -19,6 +19,7 @@ from starlette.concurrency import run_in_threadpool
 
 from gateway.access import hosted
 from gateway.platform_access import (
+    shared_inference_allowed,
     BUILDERS,
     KEY_PREFIX,
     MANAGERS,
@@ -267,7 +268,7 @@ async def settings(tenant: str, session: Session, account: User):
     policies = load_all_policies()
     return {"policy": ws.policy, "policies": [{"id": k, "name": p.display_name} for k, p in policies.items()],
             "provider": "Google Gemini", "credential_configured": bool(ws.provider_secret),
-            "shared_inference": os.getenv("CONTROLPLANE_PLATFORM_SHARED_INFERENCE") == "1" and bool(os.getenv("GEMINI_API_KEY"))}
+            "shared_inference": shared_inference_allowed(tenant) and bool(os.getenv("GEMINI_API_KEY"))}
 
 
 @router.put("/workspaces/{tenant}/policy")

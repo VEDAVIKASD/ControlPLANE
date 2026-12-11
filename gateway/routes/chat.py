@@ -41,7 +41,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from detectors.injection import detect_injection, is_untrusted_role, neutralize
 from detectors.pii.regex_pii import quick_pii_scan
 from gateway.access import Principal, principal
-from gateway.platform_access import KEY_PREFIX, decrypt_provider_key, enabled, key_workspace
+from gateway.platform_access import KEY_PREFIX, decrypt_provider_key, enabled, key_workspace, shared_inference_allowed
 from gateway.providers.gemini import GeminiProvider
 from gateway.middleware.cost_breaker import estimate_tokens
 from gateway.providers.base import ProviderError
@@ -238,7 +238,7 @@ async def _complete(request: Request, request_id: str):
     if workspace is not None:
         if workspace.provider_secret:
             provider = GeminiProvider(api_key=decrypt_provider_key(workspace.id, workspace.provider_secret))
-        elif os.getenv("CONTROLPLANE_PLATFORM_SHARED_INFERENCE") != "1" or not (
+        elif not shared_inference_allowed(workspace.id) or not (
             isinstance(provider, GeminiProvider) and provider.key
         ):
             raise HTTPException(503, "Configure a Gemini credential in workspace settings.")

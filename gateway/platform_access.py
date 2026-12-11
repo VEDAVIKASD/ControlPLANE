@@ -20,6 +20,13 @@ def enabled():
     return os.getenv("CONTROLPLANE_PLATFORM_ENABLED") == "1"
 
 
+def shared_inference_allowed(tenant):
+    workspaces = os.getenv("CONTROLPLANE_SHARED_WORKSPACES", "").split(",")
+    return os.getenv("CONTROLPLANE_PLATFORM_SHARED_INFERENCE") == "1" and tenant in {
+        value.strip() for value in workspaces if value.strip()
+    }
+
+
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 

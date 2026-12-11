@@ -7,7 +7,7 @@ type Settings = {policy: string; policies: {id: string; name: string}[]; credent
 type ApiKey = {id: string; name: string; scope: string; revoked: boolean};
 type Member = {id: string; email: string; role: string};
 type Event = {request_id: string; decision: string; error?: string; created_at: string};
-type Receipt = {request_id: string; chain: string; persisted: boolean};
+type Receipt = {request_id: string; chain: string; persisted: boolean; signed_receipt?: {algorithm: string}};
 type Detail = {request: Event & {action?: {provider?: string; model_used?: string; usage?: Record<string, number | null>}}};
 
 const input = "rounded-lg border border-white/25 bg-slate-950 px-3 py-2 text-white";
@@ -159,7 +159,7 @@ export default function DeveloperPage() {
       </Panel></div> : <>
         <Panel title="Workspaces">
           {workspaces.length > 0 && <label className="grid max-w-md gap-1">Active workspace<select className={input} disabled={busy} value={selected} onChange={event => {
-            setSelected(event.target.value); setSecret(null); setError("");
+            setSelected(event.target.value); setNotice(""); setSecret(null); setError("");
           }}>{workspaces.map(item => <option key={item.id} value={item.id}>{item.organization} / {item.name} · {item.role}</option>)}</select></label>}
           <form className="flex flex-wrap items-end gap-3" onSubmit={event => submit(event, async data => {
             const organization = String(data.get("organization") || "").trim();
@@ -179,6 +179,7 @@ export default function DeveloperPage() {
             <label className="grid gap-1">Invitation code<input className={input} name="code" required autoComplete="off" /></label><button className={button} disabled={busy}>Join workspace</button>
           </form>
         </Panel>
+        {workspace && !settings && !error && <p role="status">Loading workspace…</p>}
         {workspace && settings && <div className="grid gap-6 lg:grid-cols-2">
           <Panel title="Provider and policy">
             <p>Gemini Flash-Lite · {settings.credential_configured ? "Workspace credential configured" : settings.shared_inference ? "Preview credential configured" : "Workspace credential required"}</p>
@@ -282,7 +283,7 @@ export default function DeveloperPage() {
             </li>)}</ul>
             {detail && receipt && <section className="space-y-1 border-t border-slate-700 pt-3">
               <h3 className="font-semibold">Audit receipt</h3><p className="break-all">{receipt.request_id}</p>
-              <p>{receipt.persisted ? "Persisted" : "Persistence unavailable"} · {receipt.chain === "verified" ? "Chain verified" : `Chain verification ${receipt.chain}`}</p>
+              <p>{receipt.signed_receipt && `${receipt.signed_receipt.algorithm} signed · `}{receipt.persisted ? "Persisted" : "Persistence unavailable"} · {receipt.chain === "verified" ? "Chain verified" : `Chain verification ${receipt.chain}`}</p>
               <p>{detail.request.action?.provider} · {detail.request.action?.model_used}</p>
               {detail.request.error && <p>{detail.request.error}</p>}
               {detail.request.action?.usage && <p>Provider tokens · {detail.request.action.usage.total_tokens ?? "Unavailable"}</p>}
