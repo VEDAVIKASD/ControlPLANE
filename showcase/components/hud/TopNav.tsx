@@ -91,7 +91,7 @@ export function TopNav() {
             Request Demo
           </button>
           <a
-            href="/console"
+            href="/developer"
             className={cn(
               "hidden items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.12] bg-[#151e2d]",
               "px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-cyber-cyan",
@@ -99,7 +99,7 @@ export function TopNav() {
             )}
           >
             <TerminalSquare size={12} aria-hidden />
-            Console
+            Developer console
           </a>
           <a
             href={REPO_URL}

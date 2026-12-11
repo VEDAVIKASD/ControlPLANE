@@ -28,6 +28,7 @@ The endpoint supports one non-streaming completion per request.
 from __future__ import annotations
 
 import asyncio
+import os
 import json
 import re
 import time
@@ -39,7 +40,9 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from detectors.injection import detect_injection, is_untrusted_role, neutralize
 from detectors.pii.regex_pii import quick_pii_scan
-from gateway.access import principal
+from gateway.access import Principal, principal
+from gateway.platform_access import KEY_PREFIX, decrypt_provider_key, enabled, key_workspace
+from gateway.providers.gemini import GeminiProvider
 from gateway.middleware.cost_breaker import estimate_tokens
 from gateway.providers.base import ProviderError
 from gateway.providers.gemini import GeminiProvider
@@ -200,7 +203,14 @@ async def _complete(request: Request, request_id: str):
 
     if body.get("n", 1) != 1 or body.get("stream", False):
         raise HTTPException(status_code=422, detail="Only one non-streaming completion is supported")
-    identity = principal(request)
+    workspace = None
+    auth = request.headers.get("authorization", "").split(" ", 1)
+    if enabled() and len(auth) == 2 and auth[0].lower() == "bearer" and auth[1].startswith(KEY_PREFIX):
+        async with request.app.state.sessionmaker() as session:
+            workspace = await key_workspace(session, auth[1], "inference")
+            identity = Principal(workspace.id, "gateway")
+    else:
+        identity = principal(request)
     tenant_id = _resolve_tenant(request, body)
     if identity:
         if identity.role not in {"gateway", "playground", "operator"}:
@@ -216,11 +226,22 @@ async def _complete(request: Request, request_id: str):
 
     policies: dict[str, Policy] = request.app.state.policies
     policy_key = tenant_id.removeprefix("demo-") if identity and tenant_id.startswith("demo-") else tenant_id
+    if workspace is not None:
+        policy_key = workspace.policy
     base_policy = policies.get(policy_key)
     if base_policy and tenant_id != policy_key:
         base_policy = base_policy.model_copy(update={"tenant_id": tenant_id})
     if base_policy is None:
         raise HTTPException(status_code=400, detail=f"unknown tenant '{tenant_id}'")
+
+    provider = SyntheticDemoProvider() if demo_mode else request.app.state.provider
+    if workspace is not None:
+        if workspace.provider_secret:
+            provider = GeminiProvider(api_key=decrypt_provider_key(workspace.id, workspace.provider_secret))
+        elif os.getenv("CONTROLPLANE_PLATFORM_SHARED_INFERENCE") != "1" or not (
+            isinstance(provider, GeminiProvider) and provider.key
+        ):
+            raise HTTPException(503, "Configure a Gemini credential in workspace settings.")
 
     conversation_id = _extension_field(body, "conversation_id")
     turn_id = _turn_id(body)
@@ -261,7 +282,6 @@ async def _complete(request: Request, request_id: str):
         raise HTTPException(status_code=429, detail="rate/cost limit exceeded for this tenant")
 
     upstream_payload = {k: v for k, v in body.items() if k != "controlplane"}
-    provider = SyntheticDemoProvider() if demo_mode else request.app.state.provider
     if isinstance(provider, VercelGatewayProvider):
         provider = provider.for_request(request)
     governance_engine: GovernanceEngine = request.app.state.governance_engine

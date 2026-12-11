@@ -1,0 +1,101 @@
+"""Exercise browser identities and API keys across the real gateway and console."""
+import httpx
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+
+from console.backend.main import create_app as console_app
+from gateway.main import create_app as gateway_app
+from gateway.providers.gemini import MODEL, GeminiProvider
+from tests.integration.test_gateway_roundtrip import _sqlite_engine
+
+CSRF = {"X-ControlPlane-CSRF": "1"}
+PASSWORD = "example-only-strong-password"
+BODY = {"messages": [{"role": "user", "content": "What is an AI governance gateway?"}]}
+
+
+def onboard(browser, email, name):
+    response = browser.post("/api/platform/register", headers=CSRF,
+                            json={"email": email, "password": PASSWORD})
+    assert response.status_code == 201, response.text
+    recovery = response.json()["recovery_code"]
+    assert browser.post("/api/platform/login", headers=CSRF,
+                        json={"email": email, "password": PASSWORD}).status_code == 200
+    response = browser.post("/api/platform/workspaces", headers=CSRF, json={"name": name})
+    assert response.status_code == 201, response.text
+    return response.json()["id"], recovery
+
+
+def test_workspace_onboarding_and_isolation(tmp_path, monkeypatch):
+    monkeypatch.setenv("CONTROLPLANE_PLATFORM_ENABLED", "1")
+    monkeypatch.setenv("CONTROLPLANE_PROVIDER_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    calls = []
+
+    async def post(url, headers, body, timeout):
+        calls.append(headers["x-goog-api-key"])
+        return httpx.Response(200, json={"status": "completed", "model": MODEL, "steps": [
+            {"type": "model_output", "content": [{"type": "text", "text": "A gateway applies policy."}]}
+        ]})
+
+    monkeypatch.setattr("gateway.providers.gemini.post_completion", post)
+    path = tmp_path / "platform.db"
+    gateway = gateway_app(provider=GeminiProvider(), engine=_sqlite_engine(path), run_migrations=True)
+    console = console_app(engine=_sqlite_engine(path))
+    with TestClient(gateway) as inference, TestClient(console) as owner, TestClient(console) as outsider:
+        a, recovery = onboard(owner, "owner@example.test", "North")
+        b, _ = onboard(outsider, "other@example.test", "South")
+        a_header = {"X-ControlPlane-Workspace": a}
+        b_header = {"X-ControlPlane-Workspace": b}
+        ep = f"/api/platform/workspaces/{a}"
+        assert owner.post(f"{ep}/keys", json={"name": "missing CSRF", "scope": "inference"}).status_code == 403
+        assert owner.put(f"{ep}/provider", headers=CSRF,
+                         json={"api_key": "fixture-provider-key-12345"}).status_code == 200
+        assert owner.put(f"{ep}/policy", headers=CSRF, json={"policy": "regulated_agent"}).status_code == 200
+        assert "fixture-provider" not in owner.get(f"{ep}/settings").text
+        assert outsider.get(f"{ep}/settings").status_code == 403
+        assert outsider.get("/api/events", headers=a_header).status_code == 403
+        assert outsider.get("/api/events", headers=b_header, params={"tenant": a}).status_code == 403
+        assert owner.get("/api/events").status_code in {401, 503}
+        key = owner.post(f"{ep}/keys", headers=CSRF, json={"name": "Application", "scope": "inference"}).json()
+        audit = owner.post(f"{ep}/keys", headers=CSRF, json={"name": "Audit", "scope": "audit:read"}).json()
+        bearer = {"Authorization": f"Bearer {key['key']}"}
+        audit_bearer = {"Authorization": f"Bearer {audit['key']}"}
+        assert key["key"] not in owner.get(f"{ep}/keys").text
+        assert inference.post("/v1/chat/completions", json=BODY, headers=audit_bearer).status_code == 401
+        assert inference.post("/v1/chat/completions", json=BODY, headers={
+            **bearer, "X-ControlPlane-Tenant": b,
+        }).status_code == 403
+        result = inference.post("/v1/chat/completions", json=BODY, headers=bearer)
+        assert result.status_code == 200, result.text
+        assert calls == ["fixture-provider-key-12345"]
+        item = result.json()["controlplane"]
+        assert item["tenant_id"] == a and item["provider"] == "google_gemini"
+        event = f"/api/events/{item['request_id']}"
+        assert owner.get(event, headers=a_header).status_code == 200
+        assert owner.get(event + "/verification", headers=a_header).json()["chain"] == "verified"
+        assert owner.get(event, headers=audit_bearer).status_code == 200
+        assert owner.get(event, headers=bearer).status_code == 401
+        assert outsider.get(event, headers=b_header).status_code == 404
+        assert outsider.get(event + "/verification", headers=b_header).status_code == 404
+        assert outsider.get("/api/events", headers=b_header).json() == []
+        invite = owner.post(f"{ep}/invitations", headers=CSRF, json={"role": "viewer"}).json()
+        assert outsider.post("/api/platform/invitations/redeem", headers=CSRF,
+                             json={"code": invite["invitation_code"]}).status_code == 200
+        assert outsider.post("/api/platform/invitations/redeem", headers=CSRF,
+                             json={"code": invite["invitation_code"]}).status_code == 404
+        assert outsider.get(event, headers=a_header).status_code == 200
+        assert outsider.post(f"{ep}/keys", headers=CSRF,
+                             json={"name": "no", "scope": "inference"}).status_code == 403
+        assert outsider.put(f"{ep}/policy", headers=CSRF, json={"policy": "customer_support"}).status_code == 403
+        rotated = owner.post(f"{ep}/keys/{key['id']}/rotate", headers=CSRF).json()
+        assert inference.post("/v1/chat/completions", json=BODY, headers=bearer).status_code == 401
+        assert owner.post(f"{ep}/keys/{rotated['id']}/revoke", headers=CSRF).status_code == 200
+        assert inference.post("/v1/chat/completions", json=BODY, headers={
+            "Authorization": f"Bearer {rotated['key']}"
+        }).status_code == 401
+        data = {"email": "owner@example.test", "password": "a-new-secure-password", "recovery_code": recovery}
+        assert owner.post("/api/platform/recover", headers=CSRF, json=data).status_code == 200
+        assert owner.get("/api/platform/me").status_code == 401
+        assert outsider.post("/api/platform/recover", headers=CSRF, json=data).status_code == 401
+        assert owner.get(event, headers=audit_bearer).status_code == 401
+        assert outsider.post("/api/platform/logout", headers=CSRF).status_code == 204
+        assert outsider.get("/api/platform/me").status_code == 401

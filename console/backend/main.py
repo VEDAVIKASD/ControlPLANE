@@ -37,6 +37,8 @@ from datetime import UTC, datetime
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
@@ -45,7 +47,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from bench.metrics.metrics import percentile
 from fastapi.responses import JSONResponse
 
-from gateway.access import hosted, principal, tenant_scope
+from gateway.access import hosted, principal
+from console.backend.platform import router as platform_router
+from console.backend.workspace_scope import console_scope
 from ledger.audit import AuditLedger, AuditRecord, verify_chain
 from ledger.db import get_engine, get_sessionmaker
 from ledger.models import AuditEvent, TenantSetting
@@ -227,6 +231,22 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
         allow_headers=["*"],
     )
 
+    app.include_router(platform_router)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError):
+        if request.url.path.startswith("/api/platform/"):
+            return JSONResponse({"detail": "Invalid request fields."}, status_code=422,
+                                headers={"Cache-Control": "private, no-store"})
+        return await request_validation_exception_handler(request, exc)
+
+    @app.middleware("http")
+    async def private_api_responses(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/api/") and request.url.path != "/api/demo-request":
+            response.headers["Cache-Control"] = "private, no-store"
+        return response
+
     @app.get("/healthz")
     @app.get("/")
     async def health():
@@ -305,7 +325,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
         """
         if hosted() or os.getenv("CONTROLPLANE_DEMO_SEED") != "1":
             raise HTTPException(403, "Seeding requires an explicitly enabled local demonstration database")
-        tenant_scope(request, write=True)
+        await console_scope(request, write=True)
         demo_tenants = {
             "customer_support": "customer_support",
             "internal_copilot": "internal_copilot",
@@ -387,7 +407,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
 
     @app.get("/api/policies")
     async def policies(request: Request):
-        scope = tenant_scope(request)
+        scope = await console_scope(request)
         """Tenant policy profiles as loaded from configs/*.yaml (policy/loader.py) --
         read-only, and the same Policy schema the gateway itself enforces. Added for
         the showcase's Policy Engine view (spec §16): the YAML/backend policy system
@@ -423,7 +443,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
 
     @app.get("/api/tenants")
     async def tenants(request: Request):
-        scope = tenant_scope(request)
+        scope = await console_scope(request)
         """Return configured tenants even when the audit ledger is empty.
 
         The policy files are the source of truth for which tenants can be
@@ -447,7 +467,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
 
     @app.get("/api/risk-appetite/{tenant}")
     async def get_risk_appetite(request: Request, tenant: str):
-        tenant = tenant_scope(request, tenant)
+        tenant = await console_scope(request, tenant)
         async with app.state.sessionmaker() as session:
             setting = await session.get(TenantSetting, tenant)
         if setting is None:
@@ -461,7 +481,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
 
     @app.put("/api/risk-appetite/{tenant}")
     async def set_risk_appetite(request: Request, tenant: str, body: RiskAppetiteUpdate):
-        tenant = tenant_scope(request, tenant, write=True)
+        tenant = await console_scope(request, tenant, write=True)
         async with app.state.sessionmaker() as session:
             setting = await session.get(TenantSetting, tenant)
             old_appetite = setting.risk_appetite if setting else 0.5
@@ -495,7 +515,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
 
     @app.post("/api/reviews")
     async def submit_review(request: Request, body: ReviewSubmission):
-        scope = tenant_scope(request, write=True)
+        scope = await console_scope(request, write=True)
         """Records a human reviewer's judgment on a past decision (Scene
         9). Looks up what was actually decided rather than trusting a
         client-asserted decision, so the review -- and anything
@@ -539,7 +559,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
 
     @app.get("/api/reviews")
     async def list_reviews(request: Request, tenant: str | None = None, limit: int = Query(50, ge=1, le=500)):
-        tenant = tenant_scope(request, tenant)
+        tenant = await console_scope(request, tenant)
         async with app.state.sessionmaker() as session:
             stmt = select(AuditEvent).where(AuditEvent.kind == "human_review")
             if tenant:
@@ -550,7 +570,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
 
     @app.get("/api/human-agreement/{tenant}")
     async def human_agreement(request: Request, tenant: str):
-        tenant = tenant_scope(request, tenant)
+        tenant = await console_scope(request, tenant)
         async with app.state.sessionmaker() as session:
             stmt = select(AuditEvent).where(AuditEvent.kind == "human_review", AuditEvent.tenant_id == tenant)
             rows = (await session.execute(stmt)).scalars().all()
@@ -561,7 +581,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
 
     @app.get("/api/recalibration/{tenant}")
     async def recalibration(request: Request, tenant: str):
-        tenant = tenant_scope(request, tenant)
+        tenant = await console_scope(request, tenant)
         async with app.state.sessionmaker() as session:
             stmt = select(AuditEvent).where(AuditEvent.kind == "human_review", AuditEvent.tenant_id == tenant)
             rows = (await session.execute(stmt)).scalars().all()
@@ -586,7 +606,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
 
     @app.get("/api/summary")
     async def summary(request: Request, tenant: str | None = None):
-        tenant = tenant_scope(request, tenant)
+        tenant = await console_scope(request, tenant)
         async with app.state.sessionmaker() as session:
             stmt = select(AuditEvent).where(AuditEvent.kind == "request")
             if tenant:
@@ -601,7 +621,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
                 latencies.append(row.latency_ms)
 
         return {
-            "authenticated": principal(request) is not None,
+            "authenticated": bool(tenant),
             "tenant_scope": tenant,
             "total_requests": len(rows),
             "decision_counts": decision_counts,
@@ -620,7 +640,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
         limit: int = Query(50, ge=1, le=500),
         offset: int = Query(0, ge=0),
     ):
-        tenant = tenant_scope(request, tenant)
+        tenant = await console_scope(request, tenant)
         async with app.state.sessionmaker() as session:
             stmt = select(AuditEvent).where(AuditEvent.kind == "request")
             if tenant:
@@ -646,7 +666,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
 
     @app.get("/api/events/{request_id}/verification")
     async def verify_receipt(request: Request, request_id: str):
-        scope = tenant_scope(request)
+        scope = await console_scope(request)
         async with app.state.sessionmaker() as session:
             lookup = select(AuditEvent.id, AuditEvent.tenant_id).where(AuditEvent.request_id == request_id, AuditEvent.kind == "request")
             if scope:
@@ -666,7 +686,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
 
     @app.get("/api/events/{request_id}")
     async def event_detail(request: Request, request_id: str):
-        scope = tenant_scope(request)
+        scope = await console_scope(request)
         async with app.state.sessionmaker() as session:
             stmt = select(AuditEvent).where(AuditEvent.request_id == request_id).order_by(AuditEvent.id)
             if scope:
