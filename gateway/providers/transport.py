@@ -18,7 +18,38 @@ async def post_completion(url, headers, payload, read_timeout):
         status = exc.response.status_code
         code = {401: "provider_auth", 403: "provider_access", 404: "provider_endpoint",
                 429: "provider_throttled"}.get(status, "provider_http_error")
-        raise ProviderError(f"Provider returned HTTP {status}.", code, 503 if status == 429 else 502) from exc
+        failure = ProviderError(f"Provider returned HTTP {status}.", code, 503 if status == 429 else 502)
+        failure.diagnostics["upstream_http_status"] = status
+        try:
+            body = exc.response.json()
+        except ValueError:
+            body = None
+        error = body.get("error") if isinstance(body, dict) else None
+        if isinstance(error, dict):
+            # Upstream messages and headers can contain request data or credentials.
+            for field in ("type", "code"):
+                value = error.get(field)
+                if isinstance(value, str) and value.lower() in {
+                    "access_denied", "forbidden", "authentication_error", "invalid_api_key",
+                    "insufficient_quota", "model_not_found", "provider_error",
+                    "gateway_provider_error", "gateway_authentication_error",
+                }:
+                    failure.diagnostics[field] = value.lower()
+            message = error.get("message")
+            if isinstance(message, str):
+                for phrase, reason in (
+                    ("payment method", "payment_method"),
+                    ("credit card", "payment_method"),
+                    ("model access", "model_access"),
+                    ("invalid audience", "token_audience"),
+                    ("token has expired", "token_expired"),
+                    ("not enabled", "feature_not_enabled"),
+                    ("country", "geographic_restriction"),
+                ):
+                    if phrase in message.lower():
+                        failure.diagnostics["message_hint"] = reason
+                        break
+        raise failure from exc
     except httpx.HTTPError as exc:
         raise ProviderError("Provider transport failed.", "provider_transport") from exc
     return response

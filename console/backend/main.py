@@ -601,6 +601,8 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
                 latencies.append(row.latency_ms)
 
         return {
+            "authenticated": principal(request) is not None,
+            "tenant_scope": tenant,
             "total_requests": len(rows),
             "decision_counts": decision_counts,
             "escalation_rate": (decision_counts.get("ESCALATE", 0) / len(rows)) if rows else None,

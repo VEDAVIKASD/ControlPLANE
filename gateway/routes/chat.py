@@ -404,6 +404,8 @@ async def _complete(request: Request, request_id: str):
     if error:
         request_action["error_code"] = error.code
         request_action["http_status"] = error.status
+        if error.diagnostics:
+            request_action["upstream_diagnostics"] = error.diagnostics
     if all(isinstance(usage[key], int) for key in ("prompt_tokens", "completion_tokens", "total_tokens")):
         remainder = usage["total_tokens"] - usage["prompt_tokens"] - usage["completion_tokens"]
         if remainder > 0:

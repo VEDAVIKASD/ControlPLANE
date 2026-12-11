@@ -27,3 +27,21 @@ async def test_invocation_identity_is_request_scoped(monkeypatch):
     monkeypatch.delenv("VERCEL")
     with pytest.raises(ProviderError, match="identity unavailable"):
         await provider.for_request(request).chat_completion({})
+
+
+@pytest.mark.asyncio
+async def test_forbidden_preserves_only_allowlisted_metadata(monkeypatch):
+    import httpx
+    from gateway.providers.transport import post_completion
+
+    def reject(request):
+        return httpx.Response(403, json={"error": {"type": "access_denied", "message": "private",
+                                                   "code": "private", "token": "private"}})
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(reject), **kw))
+    with pytest.raises(ProviderError) as failure:
+        await post_completion("https://example.invalid", {}, {}, 1)
+    assert failure.value.code == "provider_access"
+    assert failure.value.diagnostics == {"upstream_http_status": 403, "type": "access_denied"}
+    assert "private" not in str(failure.value)
