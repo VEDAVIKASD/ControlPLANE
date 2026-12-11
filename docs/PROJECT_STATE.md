@@ -17,3 +17,7 @@ See QA_REPORT.md for measurements and SYSTEM_AUDIT.md for limitations. No paid i
 3. Match that ID to a verified preview chain and check production for zero matches. Exercise the receipt after refresh, Back and unauthorized direct navigation. Use an authenticated console session to inspect the request and list. Complete responsive and keyboard checks.
 4. If runtime authentication fails on the corrected deployment, use the authorized preview-only key only with its spending controls, restricted environment binding and revocation path verified. Review lint and the PostgreSQL contention check before marking PR #2 ready.
 5. After recovery, implement authenticated workspace onboarding and tenant-scoped console sessions. Acceptance requires that two distinct tenants can inspect only their own governed requests and receipts.
+
+## Canonical repository consolidation
+
+This section supersedes the earlier PR #2 publication checkpoint. The destination is VEDAVIKASD/ControlPLANE, with main at fc4bd3f, and its PR #2 closed without merge. Historical source MohithChandra07/Control-Plane-AIC merged its PR #2 at 846ea6a. The recovery/consolidate-controlplane branch retains the original substantive commits and all three inspected local fixes. Keep the historical repository read-only. Verify the new branch's isolated bindings and exercise one complete hosted request before promoting or starting workspace onboarding.

@@ -126,6 +126,12 @@ def create_app(
         return {
             "status": "ok",
             "service": "controlplane-gateway",
+            "deployment": {
+                "repository_owner": os.getenv("VERCEL_GIT_REPO_OWNER"),
+                "repository": os.getenv("VERCEL_GIT_REPO_SLUG"),
+                "commit": os.getenv("VERCEL_GIT_COMMIT_SHA"),
+                "environment": os.getenv("VERCEL_ENV"),
+            },
             "tenants": sorted(app.state.policies.keys()),
         }
 

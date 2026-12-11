@@ -1,0 +1,9 @@
+name: Canonical repository
+on: [push, pull_request]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify repository identity
+        run: test "$GITHUB_REPOSITORY" = VEDAVIKASD/ControlPLANE

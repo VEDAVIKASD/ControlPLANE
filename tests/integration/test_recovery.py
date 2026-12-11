@@ -53,3 +53,11 @@ def test_authenticated_roundtrip_and_receipt(tmp_path, monkeypatch):
         assert detail["request"]["action"]["usage"] == usage
         assert console.get(f"/api/events/{receipt}/verification", headers=play).json() == {
             "request_id": receipt, "persisted": True, "chain": "verified", "decision": "ALLOW", "tenant_id": tenant}
+
+
+def test_preview_requires_its_dedicated_database(monkeypatch):
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    monkeypatch.delenv("CONTROLPLANE_DATABASE_URL", raising=False)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://shared.invalid/shared")
+    with pytest.raises(RuntimeError, match="PostgreSQL"):
+        get_database_url()
