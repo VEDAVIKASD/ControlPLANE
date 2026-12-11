@@ -20,3 +20,11 @@ Apply `ledger/schema.sql` and then `ledger/migrations/001_developer_platform.sql
 Set `CONTROLPLANE_PLATFORM_ENABLED=1`, `UPSTREAM_PROVIDER=google_gemini`, and a generated Fernet key in `CONTROLPLANE_PROVIDER_ENCRYPTION_KEY` for the feature branch only. Use Vercel Sensitive values for credentials. Use workspace-owned Gemini keys by default. For a protected Preview with a billing-disabled shared Gemini key, set `CONTROLPLANE_PLATFORM_SHARED_INFERENCE=1` and bind that branch's `GEMINI_API_KEY`. Workspace-owned keys take precedence. Keep Deploy Protection enabled.
 
 Restore the preceding preview deployment to roll back the app. Keep the isolated database and encryption key so workspace credentials and audit evidence remain available. No production database changes are required for the draft.
+
+## Verification at the draft gate
+
+Chromium verified registration, sign-in, workspace creation, key creation and one-time display, revocation, and sign-out on the first Developer Alpha preview at commit `0f28c0e484c6d36229f3ab6717200ae3b5f779d1`. A separate account received HTTP 403 for the first workspace's settings, keys and a forged workspace header. Requests for an absent event and receipt under the second account's own workspace returned HTTP 404. The revoked inference key and logged-out session both received HTTP 401.
+
+The hosted inference request authenticated and returned HTTP 503 at provider selection because the feature branch lacked a Gemini credential. The local Chromium test used the actual gateway, policy and receipt code with a fixture at the Gemini transport boundary. Its scoped request returned ALLOW, persisted a row and verified the chain. The second account received HTTP 404 for that exact request and receipt. The integration suite also covers recovery code reuse, session and API key invalidation, one-use membership invitations, viewer restrictions, policy assignment and workspace-key scoping.
+
+To complete the hosted inference check, bind the billing-disabled Gemini key on the protected feature preview and redeploy, or save a billing-disabled workspace-owned key in the console. Send the two-sentence example and match its request ID to the same workspace in the preview ledger. Confirm that a second workspace receives HTTP 404 for that specific event and receipt before approving the draft.

@@ -3,7 +3,12 @@ from fastapi import HTTPException
 
 from gateway.access import tenant_scope
 from gateway.platform_access import (
-    KEY_PREFIX, MANAGERS, enabled, key_workspace, membership, require_browser_write,
+    KEY_PREFIX,
+    MANAGERS,
+    enabled,
+    key_workspace,
+    membership,
+    require_browser_write,
     session_account,
 )
 

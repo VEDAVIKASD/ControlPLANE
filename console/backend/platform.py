@@ -14,16 +14,31 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from gateway.access import hosted
 from gateway.platform_access import (
-    BUILDERS, KEY_PREFIX, MANAGERS, SESSION_COOKIE, digest, enabled,
-    encrypt_provider_key, membership, require_browser_write, session_account,
+    BUILDERS,
+    KEY_PREFIX,
+    MANAGERS,
+    SESSION_COOKIE,
+    digest,
+    enabled,
+    encrypt_provider_key,
+    membership,
+    require_browser_write,
+    session_account,
 )
 from ledger.platform_models import (
-    Account, BrowserSession, Invitation, LoginBucket, Membership, Organization,
-    Workspace, WorkspaceKey,
+    Account,
+    BrowserSession,
+    Invitation,
+    LoginBucket,
+    Membership,
+    Organization,
+    Workspace,
+    WorkspaceKey,
 )
 from policy.loader import load_all_policies
 
@@ -46,7 +61,7 @@ async def session_for(request: Request):
         yield session
 
 
-Session = Annotated[object, Depends(session_for)]
+Session = Annotated[AsyncSession, Depends(session_for)]
 router = APIRouter(prefix="/api/platform")
 
 
