@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import time
 from dataclasses import dataclass
 
 from fastapi import HTTPException, Request
@@ -28,7 +29,14 @@ def principal(request: Request) -> Principal | None:
     if scheme.lower() != "bearer" or not token:
         raise HTTPException(401, "Bearer credential required")
     try:
-        entry = json.loads(registry).get(hashlib.sha256(token.encode()).hexdigest())
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        entry = json.loads(registry).get(digest)
+        if entry is None and os.getenv("VERCEL_ENV") == "preview":
+            readers = json.loads(os.getenv("CONTROLPLANE_PREVIEW_READERS_JSON") or "{}")
+            candidate = readers.get(digest)
+            if (candidate and candidate.get("role") == "reader"
+                    and type(candidate.get("expires_at")) is int and time.time() < candidate["expires_at"]):
+                entry = candidate
         if entry and entry["role"] in {"reader", "operator", "gateway", "playground"} and isinstance(entry["tenant"], str) and entry["tenant"]:
             return Principal(entry["tenant"], entry["role"])
     except (AttributeError, KeyError, TypeError, ValueError):
