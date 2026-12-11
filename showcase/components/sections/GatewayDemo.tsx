@@ -112,7 +112,7 @@ export function GatewayDemo() {
         body: JSON.stringify({
           messages: [{ role: "user", content: trimmedPrompt }],
           stream: false,
-          max_tokens: 128,
+          max_tokens: 1024,
           ...(source.trim() && {source: {type: sourceType, content: source.trim()}}),
         }),
       });

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 from detectors.pii.regex_pii import quick_pii_scan
 from gateway.providers.base import Provider, ProviderError
@@ -18,10 +19,47 @@ def invalid_request():
     return ProviderError("Unsupported Gemini request format.", "invalid_provider_request", 400)
 
 
-def invalid_response():
-    return ProviderError(
-        "Gemini returned an incomplete or unsupported response.", "provider_response", 502
-    )
+def malformed():
+    return ProviderError("Gemini returned a malformed response.", "provider_malformed", 502)
+
+
+def unsupported():
+    return ProviderError("Gemini returned an unsupported response.", "provider_unsupported", 502)
+
+
+def stop_reason(data):
+    details = data.get("incomplete_details")
+    reasons = [details.get("reason") if isinstance(details, dict) else None,
+               data.get("finish_reason"), data.get("stop_reason")]
+    errors = data.get("errors")
+    if isinstance(errors, list):
+        reasons.extend(error.get("code") for error in errors if isinstance(error, dict))
+    for reason in reasons:
+        if isinstance(reason, str):
+            normalized = reason.lower()
+            if normalized in {"max_output_tokens", "max_tokens", "length", "token_limit_exceeded"}:
+                return "max_output_tokens"
+            if normalized in {"safety", "content_filter", "recitation"}:
+                return normalized
+    return None
+
+
+def diagnostics(data, response, config):
+    info = {"upstream_http_status": response.status_code, **config}
+    status = data.get("status")
+    if isinstance(status, str) and status in {
+        "completed", "requires_action", "incomplete", "cancelled", "in_progress", "failed"
+    }:
+        info["interaction_status"] = status
+    reason = stop_reason(data)
+    if reason:
+        info["stop_reason"] = reason
+    for key, value in (("interaction_id", data.get("id")),
+                       ("google_request_id", response.headers.get("x-goog-request-id")),
+                       ("google_request_id_alt", response.headers.get("x-request-id"))):
+        if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_./+=:-]{1,256}", value):
+            info[key] = value
+    return info
 
 
 def text_part(value):
@@ -119,12 +157,13 @@ class GeminiProvider(Provider):
             raise ValueError("Unsupported GEMINI_API_VERSION")
         self.endpoint = f"{API_ORIGIN}/{version}/interactions"
         self.key = os.getenv("GEMINI_API_KEY", "").strip()
-        self.level = os.getenv("GEMINI_THINKING_LEVEL", "low").lower()
-        self.limit = int(os.getenv("GEMINI_MAX_OUTPUT_TOKENS", "256"))
+        self.level = os.getenv("GEMINI_THINKING_LEVEL", "minimal" if self.fixed_model == MODEL else "low").lower()
+        self.limit = int(os.getenv("GEMINI_MAX_OUTPUT_TOKENS", "1024" if self.fixed_model == MODEL else "256"))
         self.input_limit = int(os.getenv("GEMINI_MAX_REQUEST_BYTES", "32768"))
         self.timeout = float(os.getenv("GEMINI_TIMEOUT_SECONDS", "25"))
         if (
-            self.level not in {"low", "medium", "high", "xhigh"}
+            self.level not in {"minimal", "low", "medium", "high", "xhigh"}
+            or (self.level == "minimal" and self.fixed_model != MODEL)
             or (self.level == "xhigh" and self.fixed_model != "gemini-4-hydrogen")
             or not 1 <= self.limit <= 65536
             or self.input_limit < 1
@@ -193,14 +232,20 @@ class GeminiProvider(Provider):
             if exc.code == "provider_throttled":
                 exc.status = 429
             raise
+        data = {}
         try:
-            data = response.json()
-            return completion(data, {t["name"] for t in body.get("tools", [])}, self.fixed_model)
-        except ProviderError as exc:
-            exc.usage = token_usage(data)
-            raise
-        except (AttributeError, KeyError, TypeError, ValueError) as exc:
-            raise invalid_response() from exc
+            decoded = response.json()
+            if not isinstance(decoded, dict):
+                raise malformed()
+            data = decoded
+            result = completion(data, {t["name"] for t in body.get("tools", [])}, self.fixed_model)
+        except (ProviderError, AttributeError, KeyError, TypeError, ValueError) as exc:
+            failure = exc if isinstance(exc, ProviderError) else malformed()
+            failure.usage = token_usage(data)
+            failure.diagnostics = diagnostics(data, response, body["generation_config"])
+            raise failure from None
+        result["provider_metadata"] = diagnostics(data, response, body["generation_config"])
+        return result
 
 
 def token_usage(data):
@@ -221,22 +266,38 @@ def token_usage(data):
 
 
 def completion(data, declared, model=MODEL):
-    if data.get("model") != model or data.get("status") not in {"completed", "requires_action"}:
-        raise invalid_response()
+    status = data.get("status")
+    if not isinstance(status, str):
+        raise malformed()
+    reason = stop_reason(data)
+    if reason == "max_output_tokens":
+        raise ProviderError("Gemini stopped at its output budget.", "provider_truncated", 502)
+    if status in {"incomplete", "cancelled", "failed", "in_progress"} or reason:
+        raise ProviderError("Gemini did not complete the interaction.", "provider_incomplete", 502)
+    if data.get("errors"):
+        raise ProviderError("Gemini reported an interaction error.", "provider_incomplete", 502)
+    if status not in {"completed", "requires_action"} or data.get("model") != model:
+        raise unsupported()
+    if not isinstance(data.get("steps"), list):
+        raise malformed()
     texts, calls, layout = [], [], []
     for step in data["steps"]:
+        if not isinstance(step, dict) or not isinstance(step.get("type"), str):
+            raise malformed()
+        if step.get("error"):
+            raise ProviderError("Gemini returned an incomplete step.", "provider_incomplete", 502)
         kind = step["type"]
         slot = {"type": kind}
         if "signature" in step:
             if not isinstance(step["signature"], str):
-                raise invalid_response()
+                raise malformed()
             slot["signature"] = step["signature"]
         if kind == "thought":
             if "signature" not in slot:
                 continue
         elif kind == "model_output":
             if any(part["type"] != "text" for part in step["content"]):
-                raise invalid_response()
+                raise unsupported()
             chunk = "".join(part["text"] for part in step["content"])
             slot["length"] = len(chunk)
             texts.append(chunk)
@@ -247,7 +308,7 @@ def completion(data, declared, model=MODEL):
                 or not isinstance(args, dict)
                 or not isinstance(step["id"], str)
             ):
-                raise invalid_response()
+                raise malformed()
             arguments = json.dumps(args, ensure_ascii=False)
             calls.append(
                 {
@@ -258,10 +319,12 @@ def completion(data, declared, model=MODEL):
             )
             slot["id"] = step["id"]
         else:
-            raise invalid_response()
+            raise unsupported()
         layout.append(slot)
-    if not calls and not any(texts):
-        raise invalid_response()
+    if status == "requires_action" and not calls:
+        raise malformed()
+    if not calls and not any(t.strip() for t in texts):
+        raise malformed()
     message = {"role": "assistant", "content": "".join(texts) or None, "gemini_steps": layout}
     if calls:
         message["tool_calls"] = calls

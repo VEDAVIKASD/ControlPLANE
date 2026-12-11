@@ -415,6 +415,8 @@ async def _complete(request: Request, request_id: str):
     if provider_name == "google_gemini":
         thinking = [item.get("thinking_tokens") if isinstance(item, dict) else None for item in reported]
         usage["thinking_tokens"] = sum(thinking) if all(type(v) is int and v >= 0 for v in thinking) else None
+    if provider_name == "google_gemini" and provider_metadata:
+        request_action["upstream_diagnostics"] = provider_metadata
     if error:
         request_action["error_code"] = error.code
         request_action["http_status"] = error.status

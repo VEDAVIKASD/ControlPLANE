@@ -60,7 +60,7 @@ def test_native_request_and_signature_replay(monkeypatch):
     assert body["input"][1:3] == [{"type": "thought", "signature": "opaque"}, call]
     assert body["input"][3]["call_id"] == "call-a"
     assert body["response_format"]["schema"] == {"type": "object"}
-    assert body["generation_config"] == {"thinking_level": "medium", "max_output_tokens": 256}
+    assert body["generation_config"] == {"thinking_level": "medium", "max_output_tokens": 1024}
     assert body["model"] == MODEL and body["store"] is False
     for field in ("temperature", "cached_content", "top_p", "private"):
         assert field not in json.dumps(body)
@@ -110,6 +110,8 @@ def test_governed_gemini_roundtrip(tmp_path, monkeypatch, tool_name):
         events[0].action["model_used"] == MODEL and events[0].action["provider"] == "google_gemini"
     )
     assert events[0].action["usage"] == result["usage"]
+    assert events[0].action["upstream_diagnostics"] == result["controlplane"]["provider_metadata"]
+    assert events[0].action["upstream_diagnostics"]["interaction_status"] == "completed"
     assert events[-1].kind == "tool_call"
     assert "opaque" not in str([event.action for event in events])
 
@@ -200,3 +202,26 @@ def test_configured_hydrogen_and_invalid_version(monkeypatch):
     monkeypatch.setenv("GEMINI_API_VERSION", "invalid")
     with pytest.raises(ValueError, match="GEMINI_API_VERSION"):
         GeminiProvider()
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("data", "code"), [
+    ({**native(), "status": "incomplete"}, "provider_incomplete"),
+    ({**native(), "status": "incomplete", "errors": [{"code": "MAX_TOKENS", "message": "private"}]}, "provider_truncated"),
+    ({**native(), "incomplete_details": {"reason": "max_output_tokens"}}, "provider_truncated"),
+    (native({"type": "model_output", "content": [{"type": "image"}]}), "provider_unsupported"),
+    ({"status": "completed", "model": MODEL, "steps": None}, "provider_malformed"),
+    (["private"], "provider_malformed"),
+    ({**native(), "status": "requires_action"}, "provider_malformed"),
+])
+async def test_sanitized_gemini_failures(monkeypatch, data, code):
+    monkeypatch.setenv("GEMINI_API_KEY", "fixture")
+    async def post(url, headers, body, timeout):
+        assert body["generation_config"] == {"thinking_level": "minimal", "max_output_tokens": 1024}
+        assert body["store"] is False
+        return httpx.Response(200, json=data, headers={"x-goog-request-id": "google-test"})
+    monkeypatch.setattr("gateway.providers.gemini.post_completion", post)
+    with pytest.raises(ProviderError) as caught:
+        await GeminiProvider().chat_completion({"messages": [{"role": "user", "content": "Hello"}]})
+    assert caught.value.code == code
+    assert caught.value.diagnostics["google_request_id"] == "google-test"
+    assert "private" not in str(caught.value.diagnostics)

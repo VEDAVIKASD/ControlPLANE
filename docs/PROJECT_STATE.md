@@ -44,8 +44,8 @@ Configure the following under Vercel project controlplane, Settings → Environm
 | UPSTREAM_PROVIDER | google_gemini |
 | GEMINI_MODEL | Defaults to gemini-3.5-flash-lite. Also accepts gemini-4-hydrogen. |
 | GEMINI_API_VERSION | Defaults to v1beta. Also accepts v1. |
-| GEMINI_THINKING_LEVEL | Optional, defaults to low. Also accepts medium and high. Hydrogen also accepts xhigh. |
-| GEMINI_MAX_OUTPUT_TOKENS | Optional, defaults to 256. Requests can lower this ceiling using max_tokens. |
+| GEMINI_THINKING_LEVEL | Flash-Lite defaults to minimal. Hydrogen defaults to low. Both support low, medium and high. Hydrogen also supports xhigh. |
+| GEMINI_MAX_OUTPUT_TOKENS | Flash-Lite defaults to 1024 and Hydrogen to 256. The playground requests 1024. The provider applies the smaller of its configured ceiling and the requested max_tokens. |
 | GEMINI_MAX_REQUEST_BYTES | Optional, defaults to 32768 serialized native request bytes. |
 | GEMINI_TIMEOUT_SECONDS | Optional, defaults to 25. Maximum 35 within the gateway deadline. |
 
