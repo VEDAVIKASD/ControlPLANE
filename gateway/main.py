@@ -19,7 +19,7 @@ from detectors.hallucination.corpus import load_corpus
 from gateway.middleware.cost_breaker import CostBreaker
 from gateway.providers.antigravity import AntigravityProvider
 from gateway.providers.base import Provider
-from gateway.providers.openai_compatible import OpenAICompatibleProvider
+from gateway.providers.openai_compatible import OpenAICompatibleProvider, VercelGatewayProvider
 from gateway.routes.chat import router as chat_router
 from ledger.db import get_engine, get_sessionmaker, init_models
 from policy.engine import GovernanceEngine
@@ -40,10 +40,7 @@ def _build_provider_from_env() -> Provider:
         model = os.environ.get("UPSTREAM_DEFAULT_MODEL", "").strip()
         if not model:
             raise ValueError("UPSTREAM_DEFAULT_MODEL is required for Vercel AI Gateway")
-        return OpenAICompatibleProvider(
-            base_url="https://ai-gateway.vercel.sh/v1", fixed_model=model,
-            api_key=os.environ.get("VERCEL_OIDC_TOKEN", ""), provider_name="vercel_ai_gateway",
-        )
+        return VercelGatewayProvider(model)
 
     if provider_type == "antigravity":
         return AntigravityProvider(

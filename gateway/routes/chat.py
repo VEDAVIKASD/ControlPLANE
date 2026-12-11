@@ -33,6 +33,7 @@ import json
 import time
 import uuid
 
+from gateway.providers.openai_compatible import VercelGatewayProvider
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -259,6 +260,8 @@ async def _complete(request: Request, request_id: str):
 
     upstream_payload = {k: v for k, v in body.items() if k != "controlplane"}
     provider = SyntheticDemoProvider() if demo_mode else request.app.state.provider
+    if isinstance(provider, VercelGatewayProvider):
+        provider = provider.for_request(request)
     governance_engine: GovernanceEngine = request.app.state.governance_engine
 
     # --- Input-side control (Scene 4): neutralize injection attempts in

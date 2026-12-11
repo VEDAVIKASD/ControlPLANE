@@ -52,3 +52,29 @@ class OpenAICompatibleProvider(Provider):
             raise ProviderError("Upstream returned an invalid response format.")
 
         return result
+
+
+class VercelGatewayProvider(OpenAICompatibleProvider):
+    """Bind Vercel's short-lived invocation identity to one request."""
+
+    def __init__(self, model: str, token: str = ""):
+        super().__init__(
+            base_url="https://ai-gateway.vercel.sh/v1",
+            api_key=token,
+            fixed_model=model,
+            provider_name="vercel_ai_gateway",
+        )
+
+    def for_request(self, request):
+        import os
+
+        token = ""
+        if os.getenv("VERCEL") == "1":
+            token = request.headers.get("x-vercel-oidc-token", "")
+        token = token or os.getenv("VERCEL_OIDC_TOKEN", "")
+        return VercelGatewayProvider(self.fixed_model, token)
+
+    async def chat_completion(self, payload: dict[str, Any]) -> dict[str, Any]:
+        if not self._api_key:
+            raise ProviderError("Vercel runtime identity unavailable.", "provider_auth", 503)
+        return await super().chat_completion(payload)
