@@ -14,3 +14,9 @@ Production serves the Next.js showcase from commit `87abe130f956049425c017af0726
 | P2 | Per-process rate limiting, duplicate request handling, freshness of subsidiary dashboard panels and full approval workflows remain incomplete. | Require additional implementation and QA before release. |
 
 The gateway loads configs/, data/corpus and data/tools.yaml, invokes its provider, and writes audit_events. The console backend uses the same schema for queries, feedback and tenant_settings. Both entry points require the repository root on the Python path. The Vite app and Next.js console are distinct clients. The old Render blueprint provisions a separate database and must not be applied to recover the existing Neon ledger.
+
+## Recovery findings · 11 December 2026
+
+The deployed provider captures VERCEL_OIDC_TOKEN at startup and reports a misleading missing UPSTREAM_API_KEY error. The local patch uses Vercel's invocation identity for a fixed Gateway endpoint, keeps it off shared provider state and rejects missing identity before inference. There was no observed upstream HTTP authentication denial for the two preview failures. The hosted signing path now rejects an unsigned receipt, but authenticated verification still requires a successful hosted request and matched database row.
+
+A read-only production sample now contains 25 request rows marked antigravity, including six matching read timeouts. The ledger cannot allocate historical wait time between model inference and agent orchestration. Keep Antigravity experimental for interactive traffic. The historical 202-token remainder is unattributed. Cached and reasoning detail fields can overlap their parent counts and should never be added to the provider total.

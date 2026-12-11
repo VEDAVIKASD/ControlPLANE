@@ -14,3 +14,9 @@
 The chat proxy issues a one-hour, HttpOnly cookie scoped to the verification path for the request it generated. Each policy uses its server-side playground credential to sign the request ID, policy and expiry. Production cookies require HTTPS. Rotating that credential expires grants for the affected policy. A receipt URL opened in another browser, or created before this change, requires an authorized console session to inspect the request. Operators use the Vite console at `/app/?request=<id>` behind the identity-aware proxy. Configure a random server-side `RECEIPT_SIGNING_KEY` for local development when testing without playground credentials.
 
 Run `node --test showcase/lib/receipt-access.test.mjs` on Node 24 to check grant scope and expiration.
+
+## PR #2 checkpoint · 11 December 2026
+
+Use the repository-level service map for this deployment. The showcase receives GATEWAY_INTERNAL_URL and CONSOLE_INTERNAL_URL through service bindings. Check the deployment revision after any environment change. The production and preview services may also inherit generic integration variables. Confirm the dedicated CONTROLPLANE_DATABASE_URL selects controlplane_pr2 on the PR branch before issuing requests. Its three schema tables already exist. The request_reservations table is required by 799823e. Production schema changes require separate approval.
+
+For rollback, point preview traffic back to the recorded PR deployment and restore any changed branch-scoped settings. That revision reproduces the documented authentication and console failures. Preserve the audit database. On a candidate build, fetch the actual script and stylesheet from the console HTML and check response MIME types and body contents before checking operator login. A 200 status alone previously hid a broken console.

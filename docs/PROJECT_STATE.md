@@ -1,0 +1,19 @@
+# Recovery checkpoint · 11 December 2026
+
+**Partially operational. Hold production promotion.** PR #2 is open in draft on fix/receipt-recovery. Its deployed head is 799823ed0e3e83291b0231f78b4d43be876b8212. Preview deployment dpl_3TUKVqMcEtzzStpTCCBQcnMqp9yS serves controlplane-gey684xk3-tle-error.vercel.app. Production was last observed on dpl_6rsLfJycaD4cEEg6ZFyQ3vrqhDMa at fc4bd3f. The local checkout began clean.
+
+## What changed
+
+The prior agent committed browser receipt grants and structured untrusted messages at 1342ae2. It subsequently added bounded provider transport, failure classification, deadlines and request-ID reservations at 799823e. The PR branch already had preview tenant credentials, provider/model settings and a database override. The existing controlplane_pr2 database on Neon branch br-weathered-lab-b8gpee5d contains audit_events, tenant_settings and request_reservations.
+
+Local commits e5427fe and 27224b5 bind Vercel identity per request and test credential rotation, missing identity, deadline and cancellation. Local eb48067 fixes the mismatch between the console asset URLs and the build output. The corrected console build contains both files at the paths referenced by its HTML. Automatic approval review blocked the remote branch write. These fixes still need a hosted build.
+
+## Release evidence and next actions
+
+See QA_REPORT.md for measurements and SYSTEM_AUDIT.md for limitations. No paid inference request, new credential or infrastructure change was made in this verification pass. Seven-day key expiry and revocation do not apply. No explicit project, team or default AI Gateway budget was returned. Budget enforcement rejects subsequent requests after the threshold. The evidence does not establish a reservation against final cost for an admitted request.
+
+1. Publish the local commits to the existing PR with explicit remote-write approval. Pin the preview model before the new deployment accepts traffic. The live catalog listed nvidia/nemotron-3.5-lightning-free with zero input and output prices and tool support. Recheck pricing and service availability at deployment time.
+2. Confirm the new deployment revision, JavaScript/CSS MIME types, preview service origins and isolated database binding. Send one bounded live chat using runtime OIDC. Inspect the model response, provider identity, request ID, usage and timing. A credential failure before a POST has no inference latency.
+3. Match that ID to a verified preview chain and check production for zero matches. Exercise the receipt after refresh, Back and unauthorized direct navigation. Use an authenticated console session to inspect the request and list. Complete responsive and keyboard checks.
+4. If runtime authentication fails on the corrected deployment, use the authorized preview-only key only with its spending controls, restricted environment binding and revocation path verified. Review lint and the PostgreSQL contention check before marking PR #2 ready.
+5. After recovery, implement authenticated workspace onboarding and tenant-scoped console sessions. Acceptance requires that two distinct tenants can inspect only their own governed requests and receipts.

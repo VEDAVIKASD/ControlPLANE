@@ -25,3 +25,9 @@ The Python suite passed all 172 tests. Both production frontend builds passed. T
 [Desktop receipt](evidence/receipt-desktop.png) · [Mobile receipt](evidence/receipt-mobile.png)
 
 Classification remains PARTIALLY OPERATIONAL. Validate the new browser flow on a hosted preview with isolated credentials and storage. Check cold and warm provider calls, provider-specific usage details, authenticated console ingress, and receipt reload before release. The branch requires no database migration.
+
+## Independent recovery checks · 11 December 2026
+
+Remote baseline 799823e passed 172 Python tests. Local identity and cancellation changes passed 175 in 15.00 seconds with one Starlette deprecation warning. Both Node receipt tests passed. Showcase type checking and production build passed, as did the console production build. Both npm audits reported zero known vulnerabilities. pip check passed. pip-audit reported no known vulnerabilities among audited dependencies and skipped the local project. Repository-wide Ruff on the remote baseline reported 53 findings. A fresh disposable PostgreSQL concurrency run was blocked when the execution environment denied local Unix socket creation.
+
+Preview health returned HTTP 200 with three policy names. An unsigned receipt lookup returned 403 and private, no-store. Two prior hosted error requests persisted in controlplane_pr2: 61454c04-6f13-4e04-8b61-63dac35a6e02 (124.99 ms) and a02b3b0c-597e-4dd2-adff-0b5468255b98 (148.73 ms). Both report vercel_ai_gateway and missing credentials, and neither ID appeared in production. These are failure timings. A browser opened /app/ but its accessibility tree contained only the document. Both referenced /app/assets resources returned 200 text/html containing the HTML shell. Successful inference, authenticated console inspection, browser receipt refresh, responsive layout and keyboard operation remain outstanding.
