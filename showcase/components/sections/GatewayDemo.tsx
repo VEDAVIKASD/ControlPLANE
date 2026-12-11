@@ -112,6 +112,7 @@ export function GatewayDemo() {
         body: JSON.stringify({
           messages: [{ role: "user", content: trimmedPrompt }],
           stream: false,
+          max_tokens: 128,
           ...(source.trim() && {source: {type: sourceType, content: source.trim()}}),
         }),
       });
@@ -299,7 +300,12 @@ export function GatewayDemo() {
                     <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/40">Governance decision</p>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <span className={cn("rounded-lg border px-3 py-1.5 font-mono text-sm font-semibold tracking-[0.12em]", DECISION_STYLES[decision] ?? "border-white/15 bg-white/5 text-white/70")}>{decision}</span>
-                      {decision === "ALLOW" && <span>The selected tenant policy allowed this response.</span>}
+                      <span>{({
+                        ALLOW: "The tenant policy allowed this response.",
+                        MODIFY: "The gateway modified the response under the tenant policy.",
+                        BLOCK: "The tenant policy blocked the response.",
+                        ESCALATE: "The tenant policy requires human review.",
+                      } as Record<string, string>)[decision]}</span>
                       {httpStatus && <span className="font-mono text-[10px] text-white/40">HTTP {httpStatus}</span>}
                     </div>
                   </div>

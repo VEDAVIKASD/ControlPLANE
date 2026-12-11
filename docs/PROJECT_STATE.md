@@ -32,9 +32,9 @@ Preview c357839 reported the fixed Vercel Gateway model nvidia/nemotron-3.5-ligh
 
 Preview 44c0bf3 used the existing bearer digest lookup with a supplemental expiring reader scoped to demo-customer_support. The branch-specific sensitive setting CONTROLPLANE_PREVIEW_READERS_JSON holds digest-indexed entries with role, tenant and integer Unix expires_at. The verification grant was cleared from Vercel settings after testing. Immutable verification deployments enforce expiry at request time. See QA_REPORT.md for the hosted evidence.
 
-## Gemini Hydrogen preview
+## Gemini Developer API preview
 
-The recovery branch supports direct Google Gemini Developer API inference through the native v1 Interactions REST endpoint. The preview selects google_gemini. The provider pins gemini-4-hydrogen, disables interaction storage, sends one synchronous request, and declares only application functions. The Vercel Gateway, Antigravity and OpenAI-compatible integrations remain selectable.
+The recovery branch supports direct Google Gemini Developer API inference through the native Interactions REST endpoint. The preview selects google_gemini. The provider selects a server-configured model, disables interaction storage, sends one synchronous request, and declares only application functions. The Vercel Gateway, Antigravity and OpenAI-compatible integrations remain selectable.
 
 Configure the following under Vercel project controlplane, Settings → Environment Variables, target Preview, Git branch recovery/consolidate-controlplane. Google AI Studio must show the credential's project on the Free tier with billing disabled before the hosted test. Saving a key requires a fresh preview deployment to pick it up.
 
@@ -42,8 +42,9 @@ Configure the following under Vercel project controlplane, Settings → Environm
 | --- | --- |
 | GEMINI_API_KEY | Owner-supplied Sensitive secret. Keep it on the server. |
 | UPSTREAM_PROVIDER | google_gemini |
-| UPSTREAM_DEFAULT_MODEL | gemini-4-hydrogen (the adapter also pins this in code) |
-| GEMINI_THINKING_LEVEL | Optional, defaults to low. Also accepts medium, high and xhigh. |
+| GEMINI_MODEL | Defaults to gemini-3.5-flash-lite. Also accepts gemini-4-hydrogen. |
+| GEMINI_API_VERSION | Defaults to v1beta. Also accepts v1. |
+| GEMINI_THINKING_LEVEL | Optional, defaults to low. Also accepts medium and high. Hydrogen also accepts xhigh. |
 | GEMINI_MAX_OUTPUT_TOKENS | Optional, defaults to 256. Requests can lower this ceiling using max_tokens. |
 | GEMINI_MAX_REQUEST_BYTES | Optional, defaults to 32768 serialized native request bytes. |
 | GEMINI_TIMEOUT_SECONDS | Optional, defaults to 25. Maximum 35 within the gateway deadline. |
