@@ -71,6 +71,10 @@ def test_workspace_onboarding_and_isolation(tmp_path, monkeypatch):
         assert item["tenant_id"] == a and item["provider"] == "google_gemini"
         event = f"/api/events/{item['request_id']}"
         assert owner.get(event, headers=a_header).status_code == 200
+        import sqlite3
+        with sqlite3.connect(path) as db:
+            assert db.execute("SELECT policy_name FROM audit_events WHERE request_id = ? AND kind = 'request'",
+                              (item["request_id"],)).fetchone() == ("regulated_agent",)
         assert owner.get(event + "/verification", headers=a_header).json()["chain"] == "verified"
         assert owner.get(event, headers=audit_bearer).status_code == 200
         assert owner.get(event, headers=bearer).status_code == 401

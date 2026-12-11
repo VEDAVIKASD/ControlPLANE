@@ -271,7 +271,7 @@ async def _complete(request: Request, request_id: str):
                 AuditRecord(
                     request_id=request_id,
                     tenant_id=tenant_id,
-                    policy_name=policy.tenant_id,
+                    policy_name=policy_key if workspace is not None else policy.tenant_id,
                     decision="BLOCK",
                     conversation_id=conversation_id,
                     turn_id=turn_id,
@@ -469,7 +469,7 @@ async def _complete(request: Request, request_id: str):
             AuditRecord(
                 request_id=request_id,
                 tenant_id=tenant_id,
-                policy_name=policy.tenant_id,
+                policy_name=policy_key if workspace is not None else policy.tenant_id,
                 decision=decision,
                 conversation_id=conversation_id,
                 turn_id=turn_id,
@@ -484,7 +484,7 @@ async def _complete(request: Request, request_id: str):
                     AuditRecord(
                         request_id=request_id,
                         tenant_id=tenant_id,
-                        policy_name=policy.tenant_id,
+                        policy_name=policy_key if workspace is not None else policy.tenant_id,
                         decision=decision,
                         kind="claim",
                         conversation_id=conversation_id,
@@ -503,7 +503,7 @@ async def _complete(request: Request, request_id: str):
                 AuditRecord(
                     request_id=request_id,
                     tenant_id=tenant_id,
-                    policy_name=policy.tenant_id,
+                    policy_name=policy_key if workspace is not None else policy.tenant_id,
                     decision=decision,
                     kind="tool_call",
                     conversation_id=conversation_id,
