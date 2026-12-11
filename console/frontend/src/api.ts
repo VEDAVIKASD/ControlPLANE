@@ -4,8 +4,16 @@ export class ApiError extends Error {
   constructor(readonly status: number) { super(`HTTP ${status}`); }
 }
 
+let bearer = "";
+export function setConsoleCredential(value: string) {
+  bearer = value.trim();
+}
+function authHeaders(): Record<string, string> {
+  return bearer ? { Authorization: `Bearer ${bearer}` } : {};
+}
+
 async function getJSON<T>(path: string): Promise<T> {
-  const res = await fetch(path, { cache: "no-store" });
+  const res = await fetch(path, { cache: "no-store", headers: authHeaders(), redirect: "error" });
   if (!res.ok) {
     throw new ApiError(res.status);
   }
@@ -15,7 +23,8 @@ async function getJSON<T>(path: string): Promise<T> {
 async function writeJSON<T>(method: "PUT" | "POST", path: string, body: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers: { ...authHeaders(), "Content-Type": "application/json" },
+    redirect: "error",
     body: JSON.stringify(body),
   });
   if (!res.ok) {

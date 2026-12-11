@@ -9,8 +9,9 @@ from detectors.pii.regex_pii import quick_pii_scan
 from gateway.providers.base import Provider, ProviderError
 from gateway.providers.transport import post_completion
 
-MODEL = "gemini-4-hydrogen"
-ENDPOINT = "https://generativelanguage.googleapis.com/v1/interactions"
+MODEL = "gemini-3.5-flash-lite"
+API_ORIGIN = "https://generativelanguage.googleapis.com"
+DEFAULT_VERSION = "v1beta"
 
 
 def invalid_request():
@@ -107,10 +108,16 @@ def history(messages):
 
 class GeminiProvider(Provider):
     provider_name = "google_gemini"
-    fixed_model = MODEL
     supports_model_routing = False
 
     def __init__(self):
+        self.fixed_model = os.getenv("GEMINI_MODEL", MODEL)
+        version = os.getenv("GEMINI_API_VERSION", DEFAULT_VERSION)
+        if self.fixed_model not in {MODEL, "gemini-4-hydrogen"}:
+            raise ValueError("Unsupported GEMINI_MODEL")
+        if version not in {"v1", "v1beta"}:
+            raise ValueError("Unsupported GEMINI_API_VERSION")
+        self.endpoint = f"{API_ORIGIN}/{version}/interactions"
         self.key = os.getenv("GEMINI_API_KEY", "").strip()
         self.level = os.getenv("GEMINI_THINKING_LEVEL", "low").lower()
         self.limit = int(os.getenv("GEMINI_MAX_OUTPUT_TOKENS", "256"))
@@ -118,6 +125,7 @@ class GeminiProvider(Provider):
         self.timeout = float(os.getenv("GEMINI_TIMEOUT_SECONDS", "25"))
         if (
             self.level not in {"low", "medium", "high", "xhigh"}
+            or (self.level == "xhigh" and self.fixed_model != "gemini-4-hydrogen")
             or not 1 <= self.limit <= 65536
             or self.input_limit < 1
             or not 0 < self.timeout <= 35
@@ -130,7 +138,7 @@ class GeminiProvider(Provider):
         if type(limit) is not int or limit < 1:
             raise invalid_request()
         body = {
-            "model": MODEL,
+            "model": self.fixed_model,
             "store": False,
             "input": steps,
             "generation_config": {
@@ -176,8 +184,8 @@ class GeminiProvider(Provider):
             raise invalid_request() from exc
         try:
             response = await post_completion(
-                ENDPOINT,
-                {"x-goog-api-key": self.key, "Api-Revision": "2026-05-20"},
+                self.endpoint,
+                {"x-goog-api-key": self.key},
                 body,
                 self.timeout,
             )
@@ -187,7 +195,7 @@ class GeminiProvider(Provider):
             raise
         try:
             data = response.json()
-            return completion(data, {t["name"] for t in body.get("tools", [])})
+            return completion(data, {t["name"] for t in body.get("tools", [])}, self.fixed_model)
         except ProviderError as exc:
             exc.usage = token_usage(data)
             raise
@@ -212,8 +220,8 @@ def token_usage(data):
     }
 
 
-def completion(data, declared):
-    if data.get("model") != MODEL or data.get("status") not in {"completed", "requires_action"}:
+def completion(data, declared, model=MODEL):
+    if data.get("model") != model or data.get("status") not in {"completed", "requires_action"}:
         raise invalid_response()
     texts, calls, layout = [], [], []
     for step in data["steps"]:
@@ -258,7 +266,7 @@ def completion(data, declared):
     if calls:
         message["tool_calls"] = calls
     return {
-        "model": MODEL,
+        "model": model,
         "choices": [
             {"index": 0, "message": message, "finish_reason": "tool_calls" if calls else "stop"}
         ],

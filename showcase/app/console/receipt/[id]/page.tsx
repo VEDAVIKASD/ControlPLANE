@@ -8,16 +8,6 @@ type Receipt = {request_id: string; persisted: boolean; decision: string | null;
 export default function ReceiptPage() {
   const { id } = useParams<{id: string}>();
   const policy = useSearchParams().get("policy") ?? "";
-  const [accessScope, setAccessScope] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    const tenant = `demo-${policy}`;
-    fetch(`/api/console/access?tenant=${encodeURIComponent(tenant)}`, {cache: "no-store", signal: controller.signal})
-      .then(response => response.ok ? response.json() : null)
-      .then(data => { if (!controller.signal.aborted) setAccessScope(data?.can_inspect === true ? tenant : ""); })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [policy]);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [message, setMessage] = useState("Reading the audit ledger…");
   useEffect(() => {
@@ -58,7 +48,7 @@ export default function ReceiptPage() {
         <div><dt className="text-white/65">Audit record</dt><dd>Persisted</dd></div>
         <div><dt className="text-white/65">Ledger chain through request</dt><dd>{receipt.chain === "verified" ? "Verified" : receipt.chain === "failed" ? "Verification failed" : "Verification unavailable"}</dd></div>
       </dl>}
-      {accessScope === `demo-${policy}` && <a className="mt-6 inline-block text-cyan-300 underline" href={`/app/?request=${encodeURIComponent(id)}`}>Inspect in console</a>}
+      {receipt && <a className="mt-6 inline-block text-cyan-300 underline" href={`/app/?request=${encodeURIComponent(id)}`}>Inspect in console</a>}
     </article>
   </main>;
 }

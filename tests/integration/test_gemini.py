@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from gateway.main import create_app
 from gateway.providers.base import ProviderError
-from gateway.providers.gemini import ENDPOINT, MODEL, GeminiProvider, completion
+from gateway.providers.gemini import MODEL, GeminiProvider, completion
 from ledger.audit import verify_chain
 from tests.integration.test_gateway_roundtrip import _fetch_audit_events, _sqlite_engine
 
@@ -72,7 +72,7 @@ def test_governed_gemini_roundtrip(tmp_path, monkeypatch, tool_name):
     outbound = []
 
     async def post(url, headers, body, timeout):
-        assert url == ENDPOINT
+        assert url == "https://generativelanguage.googleapis.com/v1beta/interactions"
         outbound.append(body)
         return httpx.Response(
             200,
@@ -189,3 +189,14 @@ def test_incomplete_generation_preserves_reported_usage(tmp_path, monkeypatch):
     events = asyncio.run(_fetch_audit_events(path))
     assert events[0].decision == "ERROR" and events[0].action["usage"]["total_tokens"] == 16
     assert events[0].action["usage"]["thinking_tokens"] == 3 and verify_chain(events)
+
+
+def test_configured_hydrogen_and_invalid_version(monkeypatch):
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-4-hydrogen")
+    monkeypatch.setenv("GEMINI_API_VERSION", "v1")
+    provider = GeminiProvider()
+    assert provider.fixed_model == "gemini-4-hydrogen"
+    assert provider.endpoint == "https://generativelanguage.googleapis.com/v1/interactions"
+    monkeypatch.setenv("GEMINI_API_VERSION", "invalid")
+    with pytest.raises(ValueError, match="GEMINI_API_VERSION"):
+        GeminiProvider()

@@ -19,6 +19,7 @@ type GatewayMetadata = {
   tenant_id?: string;
   decision?: string;
   handler_ms?: number;
+  provider?: string;
   provider_ms?: number;
   audit_ms?: number;
   tier?: number;
@@ -246,7 +247,8 @@ export function GatewayDemo() {
               </label>
 
               <details open={source ? true : undefined}>
-                <summary className="cursor-pointer">Untrusted source (optional)</summary>
+                <summary className="cursor-pointer">Optional prompt-injection demo</summary>
+                <p>Add an untrusted document or tool result to see how the gateway handles embedded instructions. Leave it blank for a normal prompt.</p>
                 <label className="mt-3 block">Source type
                   <select disabled={isRunning} value={sourceType} onChange={e => setSourceType(e.target.value)} className="ml-2 bg-[#080b12]">
                     <option value="document">Retrieved document</option><option value="tool">Tool output</option>
@@ -297,6 +299,7 @@ export function GatewayDemo() {
                     <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/40">Governance decision</p>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <span className={cn("rounded-lg border px-3 py-1.5 font-mono text-sm font-semibold tracking-[0.12em]", DECISION_STYLES[decision] ?? "border-white/15 bg-white/5 text-white/70")}>{decision}</span>
+                      {decision === "ALLOW" && <span>The selected tenant policy allowed this response.</span>}
                       {httpStatus && <span className="font-mono text-[10px] text-white/40">HTTP {httpStatus}</span>}
                     </div>
                   </div>
@@ -332,6 +335,7 @@ export function GatewayDemo() {
                   <div><dt className="text-[10px] uppercase tracking-[0.14em] text-white/35">Tenant</dt><dd className="mt-1 font-mono text-xs text-white/75">{metadata.tenant_id ?? tenantId}</dd></div>
                   <div><dt className="text-[10px] uppercase tracking-[0.14em] text-white/35">Model reported by gateway</dt><dd className="mt-1 break-all font-mono text-xs text-white/75">{metadata.model_used ?? result.model ?? "Not reported"}</dd></div>
                   <div><dt className="text-[10px] uppercase tracking-[0.14em] text-white/35">Adaptive scrutiny tier</dt><dd className="mt-1 font-mono text-xs text-white/75">{typeof metadata.tier === "number" ? metadata.tier : "Not reported"}</dd></div>
+                  <div><dt>Provider</dt><dd>{metadata.provider ?? "Unavailable"}</dd></div>
                   <div><dt>Provider inference</dt><dd>{typeof metadata.provider_ms === "number" ? `${metadata.provider_ms.toFixed(0)} ms` : "Unavailable"}</dd></div>
                   <div><dt>Audit persistence</dt><dd>{typeof metadata.audit_ms === "number" ? `${metadata.audit_ms.toFixed(0)} ms` : "Unavailable"}</dd></div>
                   <div><dt>Input tokens</dt><dd>{result.usage?.prompt_tokens ?? "Unavailable"}</dd></div>

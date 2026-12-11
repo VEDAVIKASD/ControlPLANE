@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { api, ApiError } from "./api";
+import { api, ApiError, setConsoleCredential } from "./api";
 import type { Summary, EventRow, EventDetail } from "./types";
 import { SummaryCards } from "./components/SummaryCards";
 import { DecisionBars } from "./components/DecisionBars";
@@ -12,6 +12,12 @@ import { MetricsCharts } from "./components/MetricsCharts";
 const PAGE_SIZE = 25;
 
 export default function App() {
+  const [session, setSession] = useState(0);
+  return <Console key={session} onSessionChange={() => setSession(value => value + 1)} />;
+}
+
+function Console({ onSessionChange }: { onSessionChange: () => void }) {
+  const [credential, setCredential] = useState("");
   const [tenants, setTenants] = useState<string[]>([]);
   const [tenant, setTenant] = useState<string>("");
   const [summary, setSummary] = useState<Summary | null>(null);
@@ -116,6 +122,19 @@ export default function App() {
 
   return (
     <>
+      {readStatus === "Sign in to access the ledger" && <form onSubmit={event => {
+        event.preventDefault();
+        setConsoleCredential(credential);
+        onSessionChange();
+      }}>
+        <label>Console access token <input type="password" required autoComplete="off"
+          value={credential} onChange={event => setCredential(event.target.value)} /></label>
+        <button type="submit">Sign in</button>
+      </form>}
+      {summary?.authenticated && <button onClick={() => {
+        setConsoleCredential("");
+        onSessionChange();
+      }}>Sign out</button>}
       <header>
         <div className="brand-title">
           <div className="brand-icon">CP</div>
