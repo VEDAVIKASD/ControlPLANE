@@ -181,7 +181,7 @@ def create_readme_pdf(filename="ControlPlane_README_Document.pdf"):
         [Paragraph("<b>Submission Track</b>", body_style), Paragraph("Accenture Innovation Challenge 2026 — Prototype Development Track", body_style)],
         [Paragraph("<b>Developing Institution</b>", body_style), Paragraph("Indian Institute of Technology (IIT) Patna", body_style)],
         [Paragraph("<b>Status</b>", body_style), Paragraph("Phase 5 (Calibration & Verification) — Complete & Verified", body_style)],
-        [Paragraph("<b>Open Source Repo</b>", body_style), Paragraph("https://github.com/MohithChandra07/Control-Plane-AIC", body_style)],
+        [Paragraph("<b>Open Source Repo</b>", body_style), Paragraph("https://github.com/VEDAVIKASD/ControlPLANE", body_style)],
         [Paragraph("<b>Project Team</b>", body_style), Paragraph("<b>Mohith Chandra</b> (Team Lead & Core Engineer)<br/><b>Monal Gupta</b> (Core NLP & Fullstack Developer)<br/><b>Veda Vikas</b> (System Architect & Developer)", body_style)]
     ]
     t_meta = Table(meta_data, colWidths=[140, 364])
@@ -349,7 +349,7 @@ def create_readme_pdf(filename="ControlPlane_README_Document.pdf"):
     story.append(Paragraph("• <b>Monal Gupta</b> (Core NLP & Fullstack Developer) — https://github.com/monalgupta89-coder", bullet_style))
     story.append(Paragraph("• <b>Veda Vikas</b> (System Architect & Developer) — https://github.com/VEDAVIKASD", bullet_style))
     story.append(Spacer(1, 5))
-    story.append(Paragraph("<b>GitHub Repository:</b> https://github.com/MohithChandra07/Control-Plane-AIC", body_style))
+    story.append(Paragraph("<b>GitHub Repository:</b> https://github.com/VEDAVIKASD/ControlPLANE", body_style))
 
     doc.build(story, canvasmaker=NumberedCanvas)
     print(f"Successfully generated {filename}")

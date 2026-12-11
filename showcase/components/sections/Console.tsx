@@ -222,7 +222,7 @@ export function ConsoleSection() {
 
             <Reveal delay={0.26}>
               <a
-                href="https://github.com/MohithChandra07/Control-Plane-AIC#running-the-console"
+                href="https://github.com/VEDAVIKASD/ControlPLANE/blob/main/docs/DEPLOYMENT_RUNBOOK.md"
                 target="_blank"
                 rel="noreferrer noopener"
                 className="pointer-events-auto group mt-4 flex items-center justify-between gap-3 rounded-xl border border-cyber-cyan/25 bg-cyber-cyan/[0.06] px-5 py-4 transition-all hover:bg-cyber-cyan/[0.12] hover:shadow-neon"

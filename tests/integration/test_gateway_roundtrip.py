@@ -143,3 +143,21 @@ def test_three_tenants_get_independent_policy_resolution(tmp_path):
             )
             assert response.status_code == 200
             assert response.json()["controlplane"]["tenant_id"] == tenant
+
+
+def test_repeated_request_id_is_reserved_and_audited_once(tmp_path):
+    path = tmp_path / "ledger.db"
+    provider = FakeProvider(response=FAKE_UPSTREAM_RESPONSE)
+    app = create_app(provider=provider, engine=_sqlite_engine(path), run_migrations=True)
+    body = {"messages": [{"role": "user", "content": "Hello"}]}
+    headers = {"x-request-id": "repeat-test", "x-controlplane-tenant": "customer_support"}
+    with TestClient(app) as client:
+        assert client.post("/v1/chat/completions", json=body, headers=headers).status_code == 200
+        provider.last_payload = None
+        repeated = client.post("/v1/chat/completions", json=body, headers=headers)
+        assert repeated.status_code == 409
+        assert repeated.headers["x-request-id"] == "repeat-test"
+        assert provider.last_payload is None
+    events = asyncio.run(_fetch_audit_events(path))
+    assert [event.request_id for event in events] == ["repeat-test"]
+    assert verify_chain(events)
