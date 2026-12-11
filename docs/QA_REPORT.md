@@ -13,3 +13,44 @@
 | Production database | Original Neon connection reported zero projects. After reselection, project-discovery methods returned MCP error -32001. No production query, migration or write completed. |
 
 Release classification: partially operational. Release blockers include stable Python-service origins, authorized Neon verification, frontend dependency remediation, an authenticated browser deployment, retry idempotency, shared rate limits, complete review execution semantics, and production smoke tests. Provider performance, production cold starts, and live-provider billing were not measured.
+
+## Receipt recovery · 11 December 2026
+
+Production Vercel deployment `dpl_6rsLfJycaD4cEEg6ZFyQ3vrqhDMa` points to `fc4bd3f`. The gateway health endpoint served JSON and the public /app/ route served the Vite console. The Vercel storage binding identified the connected Neon project. A read-only query found 126 audit rows, including 37 request rows. One matched the owner's reported request. Its decision was ALLOW, elapsed time 27,469.71 ms and usage 5,503 prompt tokens, 41 completion tokens and 5,746 total. The stored fields leave 202 tokens unattributed. Historical rows lack the timing breakdown needed to explain the elapsed time.
+
+The recovery branch addresses two independently traced defects. The showcase previously selected a server credential from the URL policy without checking a browser grant. It also sent the retrieved-document example entirely as a user message. The public proxy now constructs untrusted source messages itself and forwards only permitted user content. The result distinguishes skipped scans, completed scans and unavailable telemetry. Gateway processing time includes persistence, with separate provider and ledger measurements. Network transit and response serialization are outside the handler measurement.
+
+The Python suite passed all 172 tests. Both production frontend builds passed. Two Node tests cover grant scope, missing or malformed grants and expiry. Chromium exercised a real local gateway, console backend and SQLite ledger with a deterministic provider. The retrieved-document scenario produced MODIFY with one flagged message. The submitting browser saw a persisted record and verified chain after refresh. A fresh browser received 403. Keyboard navigation to the playground and browser Back worked. A scoped reader opened the Vite detail drawer by URL and refreshed it. One fixture request measured 39.44 ms in the handler, including 15.04 ms for persistence and 0.02 ms for the fixture provider.
+
+[Desktop receipt](evidence/receipt-desktop.png) · [Mobile receipt](evidence/receipt-mobile.png)
+
+Classification remains PARTIALLY OPERATIONAL. Validate the new browser flow on a hosted preview with isolated credentials and storage. Check cold and warm provider calls, provider-specific usage details, authenticated console ingress, and receipt reload before release. The branch requires no database migration.
+
+## Independent recovery checks · 11 December 2026
+
+Remote baseline 799823e passed 172 Python tests. Local identity and cancellation changes passed 175 in 15.00 seconds with one Starlette deprecation warning. Both Node receipt tests passed. Showcase type checking and production build passed, as did the console production build. Both npm audits reported zero known vulnerabilities. pip check passed. pip-audit reported no known vulnerabilities among audited dependencies and skipped the local project. Repository-wide Ruff on the remote baseline reported 53 findings. A fresh disposable PostgreSQL concurrency run was blocked when the execution environment denied local Unix socket creation.
+
+Preview health returned HTTP 200 with three policy names. An unsigned receipt lookup returned 403 and private, no-store. Two prior hosted error requests persisted in controlplane_pr2: 61454c04-6f13-4e04-8b61-63dac35a6e02 (124.99 ms) and a02b3b0c-597e-4dd2-adff-0b5468255b98 (148.73 ms). Both report vercel_ai_gateway and missing credentials, and neither ID appeared in production. These are failure timings. A browser opened /app/ but its accessibility tree contained only the document. Both referenced /app/assets resources returned 200 text/html containing the HTML shell. Successful inference, authenticated console inspection, browser receipt refresh, responsive layout and keyboard operation remain outstanding.
+
+## Canonical consolidation PR #3
+
+Tests ran against the transferred destination tree. The final Python suite passed 177 tests with one warning, including a duplicate request-ID regression that verifies HTTP 409, correlation, one ledger event and no repeated provider call. On a disposable loopback PostgreSQL instance using ledger/schema.sql, 32 concurrent appends committed and the full application hash-chain check passed. Median append time including lock waits was 113.55 ms. Two receipt tests passed, both frontend production builds passed, and showcase type checking passed. Both npm audits reported zero vulnerabilities. pip-audit reported no known issues for audited dependencies and skipped the local package. Repository-wide Ruff reported 53 findings.
+
+The initial PR #3 preview passed deployment provenance and console asset MIME checks. A hosted browser request reached upstream inference and received HTTP 403. The preview ledger persisted its classified error and the production ledger had zero rows for that request ID. The project AI Gateway usage query returned no rows for the one-hour verification window. See PROJECT_STATE.md for the deployment revision and request ID.
+
+## PR #3 bounded hosted verification, 11 December 2026
+
+| Check | Result |
+| --- | --- |
+| Recovery ancestry | GitHub PR #3 and Vercel agreed on af57f2bdb29c86622c1078c85561842f96db435a. GitHub could not resolve 203e52f. |
+| Inference | Preview c357839ed59b0d78d373b3639d8d7acf2b72e553 reported the selected free model. A single browser POST requested “Reply with the single word READY.” with max_tokens 128. Upstream 403, public 502, one provider call, no completion. All three usage counts are null. The project Gateway usage query returned no rows for the hour checked. |
+| Database isolation | Request ff4b8538-5f7b-4968-ba51-0ca0316a3bad matched one ERROR row in controlplane_pr2, tenant demo-customer_support, and zero rows in production neondb on main. |
+| Console and integrity | On 44c0bf38c69260d1fdb087a4c5a9f7a8c77bbf0d, a scoped reader opened the matching drawer in Chromium and refreshed. The authenticated verification endpoint returned 200, persisted true, ERROR and verified. The prefix covered row 5 of 5. The tenant list contained only demo-customer_support. A different tenant filter returned 403. Direct detail and verification for a known demo-regulated_agent event both returned 404. Removing the bearer produced 401 and the sign-in indicator. |
+| Submitting browser receipt | The failed POST issued no success grant. The browser receipt lookup returned 403. Successful output, usage and signed receipt refresh remain open. |
+| Regression and security | 179 Python tests passed with one reported warning. Both Node receipt tests, both production builds, showcase type checking and pip check passed. Both npm audits found zero vulnerabilities. pip-audit found no known vulnerabilities in audited dependencies and skipped the local package. Repository-wide Ruff reported 55 findings. |
+
+## Hydrogen provider validation, 11 December 2026
+
+188 Python tests passed, including native request translation, signature replay, unsupported tool and sensitive-input rejection, governed function calls, incomplete generation accounting, cancellation, throttling, audit persistence and chain verification. Gemini responses in these tests were fixtures. Two Node receipt tests passed. Showcase type checking and production build, console TypeScript and Vite production build, and pip check passed. Both npm audits reported zero vulnerabilities. pip-audit reported no known vulnerabilities in audited dependencies and skipped the local package. Repository-wide Ruff reported 54 findings.
+
+No hosted Gemini completion, actual usage measurement, or signed receipt has been recorded for this revision. Earlier hosted console, isolation and chain checks used the prior provider. Repeat the end-to-end checks with the branch-scoped Gemini credential before promotion.

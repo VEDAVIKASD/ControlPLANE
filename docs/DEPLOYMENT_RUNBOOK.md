@@ -8,3 +8,21 @@
 6. In the Vercel showcase project set production and preview origins separately. CONTROLPLANE_GATEWAY_URL must be the stable HTTPS gateway origin, CONSOLE_BACKEND_URL the stable HTTPS console backend origin. Keep the Next.js project's build root at showcase for this topology. Rebuild after changing these settings. The repository-level service map is a different topology. Avoid enabling both routing schemes on the same alias.
 7. On preview, confirm GET / returns the showcase, /app and its deep links load, GET /healthz reports controlplane-gateway, and authenticated /api/summary, /api/events, /api/policies and /api/tenants return their expected types. POST one authorized playground request, read its verification receipt, then reconcile usage and the request ID with its tenant-scoped event. Confirm missing credentials receive 401 and unavailable backends return a visible error.
 8. Promote only after QA and dependency remediation. To roll back app changes, restore the prior frontend/backend releases and matching environment values together. Vercel offers the base showcase deployment as a rollback candidate, but its gateway target is already broken. No end-to-end known-good production release was identified.
+
+### Browser receipt access
+
+The chat proxy issues a one-hour, HttpOnly cookie scoped to the verification path for the request it generated. Each policy uses its server-side playground credential to sign the request ID, policy and expiry. Production cookies require HTTPS. Rotating that credential expires grants for the affected policy. A receipt URL opened in another browser, or created before this change, requires an authorized console session to inspect the request. Operators use the Vite console at `/app/?request=<id>` behind the identity-aware proxy. Configure a random server-side `RECEIPT_SIGNING_KEY` for local development when testing without playground credentials.
+
+Run `node --test showcase/lib/receipt-access.test.mjs` on Node 24 to check grant scope and expiration.
+
+## PR #2 checkpoint · 11 December 2026
+
+Use the repository-level service map for this deployment. The showcase receives GATEWAY_INTERNAL_URL and CONSOLE_INTERNAL_URL through service bindings. Check the deployment revision after any environment change. The production and preview services may also inherit generic integration variables. Confirm the dedicated CONTROLPLANE_DATABASE_URL selects controlplane_pr2 on the PR branch before issuing requests. Its three schema tables already exist. The request_reservations table is required by 799823e. Production schema changes require separate approval.
+
+For rollback, point preview traffic back to the recorded PR deployment and restore any changed branch-scoped settings. That revision reproduces the documented authentication and console failures. Preserve the audit database. On a candidate build, fetch the actual script and stylesheet from the console HTML and check response MIME types and body contents before checking operator login. A 200 status alone previously hid a broken console.
+
+## Canonical repository and preview isolation
+
+Before publishing a branch, compare both fetch and push URLs with https://github.com/VEDAVIKASD/ControlPLANE.git and verify the PR base repository and main branch. Fetch historical commits by URL without configuring a writable historical remote. The canonical-repository workflow checks the GitHub repository supplied by Actions. Require its successful check in the repository ruleset before merging.
+
+The controlplane Vercel project owns controlplane-lilac.vercel.app. Verify the Git owner, repository, ref and SHA in deployment metadata on each release. GET /healthz exposes only public provenance fields alongside service health. Each preview branch needs an explicit isolated CONTROLPLANE_DATABASE_URL. The showcase requires its gateway service binding on preview. Restore the previous preview revision or close the draft if verification fails. Production promotion and domain changes require owner approval.

@@ -1,4 +1,6 @@
 export interface Summary {
+  authenticated: boolean;
+  tenant_scope: string | null;
   total_requests: number;
   decision_counts: Record<string, number>;
   escalation_rate: number | null;

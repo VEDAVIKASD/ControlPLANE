@@ -112,10 +112,9 @@ def normalize_database_url(url: str | None) -> str:
 def get_database_url() -> str:
     """Return the normalized database URL."""
 
-    database_url = (
-        os.environ.get("CONTROLPLANE_DATABASE_URL")
-        or os.environ.get("DATABASE_URL")
-    )
+    database_url = os.environ.get("CONTROLPLANE_DATABASE_URL")
+    if os.getenv("VERCEL_ENV") != "preview":
+        database_url = database_url or os.environ.get("DATABASE_URL")
 
     if hosted():
         if not database_url or not database_url.startswith(("postgres://", "postgresql://", "postgresql+asyncpg://")):

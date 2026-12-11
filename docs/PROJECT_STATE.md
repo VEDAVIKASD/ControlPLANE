@@ -1,0 +1,54 @@
+# Recovery checkpoint · 11 December 2026
+
+**Partially operational. Hold production promotion.** PR #2 is open in draft on fix/receipt-recovery. Its deployed head is 799823ed0e3e83291b0231f78b4d43be876b8212. Preview deployment dpl_3TUKVqMcEtzzStpTCCBQcnMqp9yS serves controlplane-gey684xk3-tle-error.vercel.app. Production was last observed on dpl_6rsLfJycaD4cEEg6ZFyQ3vrqhDMa at fc4bd3f. The local checkout began clean.
+
+## What changed
+
+The prior agent committed browser receipt grants and structured untrusted messages at 1342ae2. It subsequently added bounded provider transport, failure classification, deadlines and request-ID reservations at 799823e. The PR branch already had preview tenant credentials, provider/model settings and a database override. The existing controlplane_pr2 database on Neon branch br-weathered-lab-b8gpee5d contains audit_events, tenant_settings and request_reservations.
+
+Local commits e5427fe and 27224b5 bind Vercel identity per request and test credential rotation, missing identity, deadline and cancellation. Local eb48067 fixes the mismatch between the console asset URLs and the build output. The corrected console build contains both files at the paths referenced by its HTML. Automatic approval review blocked the remote branch write. These fixes still need a hosted build.
+
+## Release evidence and next actions
+
+See QA_REPORT.md for measurements and SYSTEM_AUDIT.md for limitations. No paid inference request, new credential or infrastructure change was made in this verification pass. Seven-day key expiry and revocation do not apply. No explicit project, team or default AI Gateway budget was returned. Budget enforcement rejects subsequent requests after the threshold. The evidence does not establish a reservation against final cost for an admitted request.
+
+1. Publish the local commits to the existing PR with explicit remote-write approval. Pin the preview model before the new deployment accepts traffic. The live catalog listed nvidia/nemotron-3.5-lightning-free with zero input and output prices and tool support. Recheck pricing and service availability at deployment time.
+2. Confirm the new deployment revision, JavaScript/CSS MIME types, preview service origins and isolated database binding. Send one bounded live chat using runtime OIDC. Inspect the model response, provider identity, request ID, usage and timing. A credential failure before a POST has no inference latency.
+3. Match that ID to a verified preview chain and check production for zero matches. Exercise the receipt after refresh, Back and unauthorized direct navigation. Use an authenticated console session to inspect the request and list. Complete responsive and keyboard checks.
+4. If runtime authentication fails on the corrected deployment, use the authorized preview-only key only with its spending controls, restricted environment binding and revocation path verified. Review lint and the PostgreSQL contention check before marking PR #2 ready.
+5. After recovery, implement authenticated workspace onboarding and tenant-scoped console sessions. Acceptance requires that two distinct tenants can inspect only their own governed requests and receipts.
+
+## Canonical repository consolidation
+
+This section supersedes the earlier PR #2 publication checkpoint. The destination is VEDAVIKASD/ControlPLANE, with main at fc4bd3f, and its PR #2 closed without merge. Historical source MohithChandra07/Control-Plane-AIC merged its PR #2 at 846ea6a. The recovery/consolidate-controlplane branch retains the original substantive commits and all three inspected local fixes. Keep the historical repository read-only. Verify the new branch's isolated bindings and exercise one complete hosted request before promoting or starting workspace onboarding.
+
+Draft PR #3 was published to the canonical repository. Deployment dpl_FoZ9KGhpu4MMUKf7SM5Dvcu1UtTz and /healthz independently confirmed PR commit 224c184e689bcda393821f285f8694017414fbbd and the expected owner, repository and preview environment. Console JS and CSS returned the correct MIME types. The browser's bounded request 85c29dab-c2d8-4091-abea-6dfd15899e6f reached Vercel AI Gateway using invocation identity. The upstream returned HTTP 403 and the proxy returned 502. Neon recorded ERROR/provider_access in controlplane_pr2 (376.38 ms), with zero matching production rows. The unsigned receipt returned 403 and the unauthenticated console API returned 401. Successful inference, usage, an authorized receipt and operator inspection remain outstanding. The public model catalog lists zero token prices for the selected model. Team Gateway rules returned an empty list. Resolve the upstream access denial before promotion.
+
+## PR #3 hosted recovery, 11 December 2026
+
+Hold release. GitHub and the preview both contained af57f2b, one commit after afe5efe. The reported local object 203e52f was unavailable. The published changes cover request-scoped Gateway diagnostics, redaction and authenticated console status.
+
+Preview c357839 reported the fixed Vercel Gateway model nvidia/nemotron-3.5-lightning-free. The live catalog listed zero input and output prices. One browser POST capped at 128 output tokens returned 502 after Gateway denied inference with 403. Neon recorded the payment_method hint, matching preview/project/audience claims and an authenticated credits GET returning 200. The team owner must resolve Gateway payment-method eligibility before testing successful output, usage and the submission browser's signed receipt. Billing configuration requires separate owner action.
+
+Preview 44c0bf3 used the existing bearer digest lookup with a supplemental expiring reader scoped to demo-customer_support. The branch-specific sensitive setting CONTROLPLANE_PREVIEW_READERS_JSON holds digest-indexed entries with role, tenant and integer Unix expires_at. The verification grant was cleared from Vercel settings after testing. Immutable verification deployments enforce expiry at request time. See QA_REPORT.md for the hosted evidence.
+
+## Gemini Developer API preview
+
+The recovery branch supports direct Google Gemini Developer API inference through the native Interactions REST endpoint. The preview selects google_gemini. The provider selects a server-configured model, disables interaction storage, sends one synchronous request, and declares only application functions. The Vercel Gateway, Antigravity and OpenAI-compatible integrations remain selectable.
+
+Configure the following under Vercel project controlplane, Settings → Environment Variables, target Preview, Git branch recovery/consolidate-controlplane. Google AI Studio must show the credential's project on the Free tier with billing disabled before the hosted test. Saving a key requires a fresh preview deployment to pick it up.
+
+| Variable | Value |
+| --- | --- |
+| GEMINI_API_KEY | Owner-supplied Sensitive secret. Keep it on the server. |
+| UPSTREAM_PROVIDER | google_gemini |
+| GEMINI_MODEL | Defaults to gemini-3.5-flash-lite. Also accepts gemini-4-hydrogen. |
+| GEMINI_API_VERSION | Defaults to v1beta. Also accepts v1. |
+| GEMINI_THINKING_LEVEL | Flash-Lite defaults to minimal. Hydrogen defaults to low. Both support low, medium and high. Hydrogen also supports xhigh. |
+| GEMINI_MAX_OUTPUT_TOKENS | Flash-Lite defaults to 1024 and Hydrogen to 256. The playground requests 1024. The provider applies the smaller of its configured ceiling and the requested max_tokens. |
+| GEMINI_MAX_REQUEST_BYTES | Optional, defaults to 32768 serialized native request bytes. |
+| GEMINI_TIMEOUT_SECONDS | Optional, defaults to 25. Maximum 35 within the gateway deadline. |
+
+Use synthetic data for the free-tier test. The provider skips sampling controls and explicit caching. It never enables server-executed tools, including Search and Maps. For stateless function continuations, echo the governed assistant message including gemini_steps and send tool results with the matching tool_call_id. A schema request uses response_format.type=json_schema with json_schema.schema. Output remains subject to policy remediation.
+
+Hold release until a Free-tier key is confirmed, the preview is redeployed, and a bounded success is matched to its Neon event, verified chain, authorized console and signed browser receipt after refresh. The earlier authorization findings apply to Vercel AI Gateway. Workspace onboarding, tenant key issuance and BYOP require separate post-recovery validation.

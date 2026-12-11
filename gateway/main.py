@@ -19,7 +19,8 @@ from detectors.hallucination.corpus import load_corpus
 from gateway.middleware.cost_breaker import CostBreaker
 from gateway.providers.antigravity import AntigravityProvider
 from gateway.providers.base import Provider
-from gateway.providers.openai_compatible import OpenAICompatibleProvider
+from gateway.providers.gemini import GeminiProvider
+from gateway.providers.openai_compatible import OpenAICompatibleProvider, VercelGatewayProvider
 from gateway.routes.chat import router as chat_router
 from ledger.db import get_engine, get_sessionmaker, init_models
 from policy.engine import GovernanceEngine
@@ -36,6 +37,15 @@ def _build_provider_from_env() -> Provider:
     )
     api_key = os.environ.get("UPSTREAM_API_KEY", "")
 
+    if provider_type == "google_gemini":
+        return GeminiProvider()
+
+    if provider_type == "vercel_ai_gateway":
+        model = os.environ.get("UPSTREAM_DEFAULT_MODEL", "").strip()
+        if not model:
+            raise ValueError("UPSTREAM_DEFAULT_MODEL is required for Vercel AI Gateway")
+        return VercelGatewayProvider(model)
+
     if provider_type == "antigravity":
         return AntigravityProvider(
             api_key=api_key,
@@ -47,7 +57,7 @@ def _build_provider_from_env() -> Provider:
                 os.environ.get("ANTIGRAVITY_MAX_TOTAL_TOKENS", "12000")
             ),
             timeout_s=float(
-                os.environ.get("ANTIGRAVITY_TIMEOUT_SECONDS", "120")
+                os.environ.get("ANTIGRAVITY_TIMEOUT_SECONDS", "25")
             ),
         )
 
@@ -57,10 +67,11 @@ def _build_provider_from_env() -> Provider:
                 "UPSTREAM_BASE_URL", "https://api.openai.com/v1"
             ),
             api_key=api_key,
+            fixed_model=os.environ.get("UPSTREAM_DEFAULT_MODEL") or None,
         )
 
     raise ValueError(
-        "UPSTREAM_PROVIDER must be 'antigravity' or 'openai_compatible'."
+        "UPSTREAM_PROVIDER must be 'antigravity' or 'openai_compatible' or 'vercel_ai_gateway' or 'google_gemini'."
     )
 
 
@@ -116,11 +127,27 @@ def create_app(
     @app.get("/")
     @app.get("/healthz")
     async def healthz():
-        return {
+        result = {
             "status": "ok",
             "service": "controlplane-gateway",
+            "deployment": {
+                "repository_owner": os.getenv("VERCEL_GIT_REPO_OWNER"),
+                "repository": os.getenv("VERCEL_GIT_REPO_SLUG"),
+                "commit": os.getenv("VERCEL_GIT_COMMIT_SHA"),
+                "environment": os.getenv("VERCEL_ENV"),
+            },
             "tenants": sorted(app.state.policies.keys()),
         }
+        provider = app.state.provider
+        if (
+            os.getenv("VERCEL_ENV") == "preview"
+            and os.getenv("CONTROLPLANE_DIAGNOSE_GATEWAY") == "1"
+            and isinstance(provider, VercelGatewayProvider)
+        ):
+            result["gateway_model"] = provider.fixed_model
+        if isinstance(provider, GeminiProvider) and os.getenv("VERCEL_ENV") == "preview":
+            result.update(provider=provider.provider_name, gateway_model=provider.fixed_model)
+        return result
 
     return app
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { api } from "../api";
 import type { EventDetail, Review } from "../types";
 
@@ -48,12 +48,23 @@ export function EventDetailDrawer({
   detail,
   onClose,
   onReviewSubmitted,
+  detailStatus,
 }: {
   detail: EventDetail | null;
+  detailStatus: boolean;
   onClose: () => void;
   onReviewSubmitted: () => void;
 }) {
-  if (!detail) return null;
+  const id = detailStatus ? detail?.request.request_id : undefined;
+  const [proof, setProof] = useState({ id: "", chain: "" });
+  useEffect(() => {
+    let active = true;
+    if (id) api.verify(id)
+      .then(result => { if (active) setProof({ id, chain: result.chain }); })
+      .catch(() => { if (active) setProof({ id, chain: "unavailable" }); });
+    return () => { active = false; };
+  }, [id]);
+  if (!detail || !id) return null;
 
   return (
     <div className="overlay" onClick={onClose}>
@@ -65,6 +76,7 @@ export function EventDetailDrawer({
         </p>
         {detail.request.error && <div className="error-banner">{detail.request.error}</div>}
 
+        <p role="status">Audit chain · {proof.id === id ? proof.chain : "checking"}</p>
         <h4>Claims ({detail.claims.length})</h4>
         {detail.claims.length === 0 && <div className="empty">No claims extracted (Tier 0 only).</div>}
         {detail.claims.map((c) => (

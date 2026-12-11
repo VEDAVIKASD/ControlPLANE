@@ -27,20 +27,26 @@ The endpoint supports one non-streaming completion per request.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import re
 import time
 import uuid
 
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from detectors.injection import detect_injection, is_untrusted_role, neutralize
+from detectors.pii.regex_pii import quick_pii_scan
 from gateway.access import principal
 from gateway.middleware.cost_breaker import estimate_tokens
-from gateway.providers.synthetic_demo import SyntheticDemoProvider
 from gateway.providers.base import ProviderError
+from gateway.providers.gemini import GeminiProvider
+from gateway.providers.openai_compatible import VercelGatewayProvider
+from gateway.providers.synthetic_demo import SyntheticDemoProvider
 from ledger.audit import AuditLedger, AuditRecord
-from ledger.models import TenantSetting
+from ledger.models import AuditEvent, RequestReservation, TenantSetting
 from policy.appetite import apply_risk_appetite
 from policy.engine import (
     Decision,
@@ -140,17 +146,48 @@ async def _effective_policy(sessionmaker, tenant_id: str, policy: Policy) -> Pol
     return apply_risk_appetite(policy, appetite)
 
 
-async def _call_model(provider, payload: dict, model: str | None) -> tuple[dict | None, str | None]:
+async def _call_model(provider, payload, model, request, deadline):
     call_payload = {**payload, "model": model} if model else payload
+    task = asyncio.create_task(provider.chat_completion(call_payload))
     try:
-        return await provider.chat_completion(call_payload), None
+        async with asyncio.timeout_at(deadline):
+            while not task.done():
+                await asyncio.wait({task}, timeout=0.25)
+                if not task.done() and await request.is_disconnected():
+                    return None, ProviderError("Client disconnected.", "client_disconnected", 499)
+            return task.result(), None
+    except TimeoutError:
+        return None, ProviderError("Gateway inference deadline reached.", "gateway_deadline", 504)
     except ProviderError as exc:
-        return None, str(exc)
+        return None, exc
+    finally:
+        if not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
 
 @router.post("/v1/chat/completions")
 @router.post("/v1/demo/chat/completions")
 async def chat_completions(request: Request):
+    request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", request_id):
+        raise HTTPException(400, "Invalid request ID")
+    headers = {"X-Request-ID": request_id}
+    try:
+        async with asyncio.timeout(45):
+            return await _complete(request, request_id)
+    except TimeoutError:
+        raise HTTPException(504, "Gateway request deadline reached.", headers=headers) from None
+    except SQLAlchemyError:
+        raise HTTPException(503, "Audit storage unavailable.", headers=headers) from None
+    except HTTPException as exc:
+        exc.headers = {**(exc.headers or {}), **headers}
+        raise
+
+
+async def _complete(request: Request, request_id: str):
+    deadline = asyncio.get_running_loop().time() + 35
+    handler_start = time.perf_counter()
     # The explicit demo route uses a local deterministic provider, but still
     # runs through this same governance, remediation, and audit pipeline.
     demo_mode = request.url.path.rstrip("/") == "/v1/demo/chat/completions"
@@ -163,7 +200,6 @@ async def chat_completions(request: Request):
 
     if body.get("n", 1) != 1 or body.get("stream", False):
         raise HTTPException(status_code=422, detail="Only one non-streaming completion is supported")
-    request_id = request.headers.get("x-request-id", str(uuid.uuid4()))
     identity = principal(request)
     tenant_id = _resolve_tenant(request, body)
     if identity:
@@ -191,6 +227,18 @@ async def chat_completions(request: Request):
     sessionmaker = request.app.state.sessionmaker
     start = time.perf_counter()
 
+    async with sessionmaker() as session:
+        previous = await session.scalar(select(AuditEvent.id).where(
+            AuditEvent.tenant_id == tenant_id, AuditEvent.request_id == request_id,
+            AuditEvent.kind == "request").limit(1))
+        if previous is not None:
+            raise HTTPException(409, "This request ID has already been used.")
+        session.add(RequestReservation(tenant_id=tenant_id, request_id=request_id))
+        try:
+            await session.commit()
+        except IntegrityError:
+            raise HTTPException(409, "This request ID has already been reserved.") from None
+
     policy = await _effective_policy(sessionmaker, tenant_id, base_policy)
 
     # --- Cost circuit breaker (Scene 5): checked before any provider call. ---
@@ -214,6 +262,8 @@ async def chat_completions(request: Request):
 
     upstream_payload = {k: v for k, v in body.items() if k != "controlplane"}
     provider = SyntheticDemoProvider() if demo_mode else request.app.state.provider
+    if isinstance(provider, VercelGatewayProvider):
+        provider = provider.for_request(request)
     governance_engine: GovernanceEngine = request.app.state.governance_engine
 
     # --- Input-side control (Scene 4): neutralize injection attempts in
@@ -237,13 +287,15 @@ async def chat_completions(request: Request):
         if policy.model_routing.enabled and routing_supported
         else requested_model
     )
-    upstream_response, error = await _call_model(provider, upstream_payload, first_model)
+    provider_start = time.perf_counter()
+    upstream_response, error = await _call_model(provider, upstream_payload, first_model, request, deadline)
+    provider_seconds = time.perf_counter() - provider_start
     if error is None and (not isinstance(upstream_response, dict) or _message(upstream_response) is None):
-        error = "Provider returned an invalid completion"
+        error = ProviderError("Provider returned an invalid completion")
     if error is None and isinstance(upstream_response, dict):
         model_used = upstream_response.get("model") or first_model
     else:
-        model_used = first_model
+        model_used = getattr(provider, "fixed_model", None) or first_model
     calls = [upstream_response]
     governance: GovernanceResult | None = None
     if error is None:
@@ -259,9 +311,11 @@ async def chat_completions(request: Request):
         and governance is not None
         and governance.decision in (Decision.ESCALATE, Decision.BLOCK)
     ):
+        provider_start = time.perf_counter()
         escalated_response, escalated_error = await _call_model(
-            provider, upstream_payload, policy.model_routing.escalation_model
+            provider, upstream_payload, policy.model_routing.escalation_model, request, deadline
         )
+        provider_seconds += time.perf_counter() - provider_start
         calls.append(escalated_response)
         if escalated_error is None and isinstance(escalated_response, dict) and _message(escalated_response) is not None:
             content = _message_content(escalated_response)
@@ -308,6 +362,11 @@ async def chat_completions(request: Request):
                         policy,
                         request.app.state.tool_specs,
                     )
+                    if isinstance(provider, GeminiProvider) and (
+                        name not in request.app.state.tool_specs
+                        or (policy.pii.enabled and quick_pii_scan(fn["arguments"]))
+                    ):
+                        tool_decision.decision = Remediation.BLOCK
                     tool_decisions.append(tool_decision)
 
                     bucket = remediation_to_decision(tool_decision.decision)
@@ -319,6 +378,8 @@ async def chat_completions(request: Request):
                         kept_calls.append(call)
 
             if message is not None:
+                if isinstance(provider, GeminiProvider) and decision_value in (Decision.BLOCK, Decision.ESCALATE):
+                    kept_calls.clear()
                 if kept_calls:
                     message["tool_calls"] = kept_calls
                 else:
@@ -345,10 +406,33 @@ async def chat_completions(request: Request):
         "rerouted": rerouted,
     }
     reported = [call.get("usage") if isinstance(call, dict) else None for call in calls]
+    if error and error.usage:
+        reported[0] = error.usage
     usage = {}
     for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
         values = [item.get(key) if isinstance(item, dict) else None for item in reported]
         usage[key] = sum(values) if all(type(value) is int and value >= 0 for value in values) else None
+    if provider_name == "google_gemini":
+        thinking = [item.get("thinking_tokens") if isinstance(item, dict) else None for item in reported]
+        usage["thinking_tokens"] = sum(thinking) if all(type(v) is int and v >= 0 for v in thinking) else None
+    if provider_name == "google_gemini" and provider_metadata:
+        request_action["upstream_diagnostics"] = provider_metadata
+    if error:
+        request_action["error_code"] = error.code
+        request_action["http_status"] = error.status
+        if error.diagnostics:
+            request_action["upstream_diagnostics"] = error.diagnostics
+    if all(isinstance(usage[key], int) for key in ("prompt_tokens", "completion_tokens", "total_tokens")):
+        remainder = usage["total_tokens"] - usage["prompt_tokens"] - usage["completion_tokens"] - (usage.get("thinking_tokens") or 0)
+        if remainder > 0:
+            usage["unattributed_provider_tokens"] = remainder
+    for field, detail in (("prompt_tokens_details", "cached_tokens"), ("completion_tokens_details", "reasoning_tokens")):
+        parts = [item.get(field) if isinstance(item, dict) else None for item in reported]
+        values = [part.get(detail) if isinstance(part, dict) else None for part in parts]
+        if all(type(value) is int and value >= 0 for value in values):
+            usage[field] = {detail: sum(values)}
+    request_action["provider_ms"] = round(provider_seconds * 1000, 2)
+    request_action["provider_calls"] = len(calls)
     request_action["usage"] = usage
     request_action["source"] = "synthetic" if demo_mode else "playground" if tenant_id.startswith("demo-") else "gateway"
     if injection_detections:
@@ -358,6 +442,7 @@ async def chat_completions(request: Request):
     if demo_mode:
         model_used = "controlplane-synthetic-demo"
 
+    audit_start = time.perf_counter()
     async with sessionmaker() as session:
         ledger = AuditLedger(session)
         await ledger.record(
@@ -369,7 +454,7 @@ async def chat_completions(request: Request):
                 conversation_id=conversation_id,
                 turn_id=turn_id,
                 latency_ms=latency_ms,
-                error=error,
+                error=str(error) if error else None,
                 action=request_action or None,
             ), commit=False
         )
@@ -417,7 +502,7 @@ async def chat_completions(request: Request):
         await session.commit()
 
     if error is not None:
-        raise HTTPException(status_code=502, detail=f"upstream provider error: {error}")
+        raise HTTPException(error.status, str(error), headers={"X-ControlPlane-Error": error.code})
 
     assert upstream_response is not None
     upstream_response["usage"] = usage
@@ -426,6 +511,10 @@ async def chat_completions(request: Request):
         "tenant_id": tenant_id,
         "decision": decision,
         "latency_ms": round(latency_ms, 2),
+        "provider_ms": request_action["provider_ms"],
+        "provider_calls": len(calls),
+        "audit_ms": round((time.perf_counter() - audit_start) * 1000, 2),
+        "handler_ms": round((time.perf_counter() - handler_start) * 1000, 2),
         "tier": governance.tier if governance else 0,
         "turn_id": turn_id,
         "model_used": model_used,
@@ -434,6 +523,7 @@ async def chat_completions(request: Request):
         "demo_mode": demo_mode,
         "provider": provider_name,
         "provider_metadata": provider_metadata,
+        "injection_scan": "executed" if any(isinstance(m, dict) and is_untrusted_role(m.get("role")) and isinstance(m.get("content"), str) for m in upstream_payload.get("messages", [])) else "skipped",
         "injection_detections": injection_detections,
         "claims": [
             {

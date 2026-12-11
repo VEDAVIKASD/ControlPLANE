@@ -1,5 +1,5 @@
-import { useEffect, useState, useCallback } from "react";
-import { api } from "./api";
+import { useEffect, useState, useCallback, useRef } from "react";
+import { api, ApiError, setConsoleCredential } from "./api";
 import type { Summary, EventRow, EventDetail } from "./types";
 import { SummaryCards } from "./components/SummaryCards";
 import { DecisionBars } from "./components/DecisionBars";
@@ -12,6 +12,12 @@ import { MetricsCharts } from "./components/MetricsCharts";
 const PAGE_SIZE = 25;
 
 export default function App() {
+  const [session, setSession] = useState(0);
+  return <Console key={session} onSessionChange={() => setSession(value => value + 1)} />;
+}
+
+function Console({ onSessionChange }: { onSessionChange: () => void }) {
+  const [credential, setCredential] = useState("");
   const [tenants, setTenants] = useState<string[]>([]);
   const [tenant, setTenant] = useState<string>("");
   const [summary, setSummary] = useState<Summary | null>(null);
@@ -23,17 +29,28 @@ export default function App() {
   const [seedingDemo, setSeedingDemo] = useState(false);
   const [demoMessage, setDemoMessage] = useState<string | null>(null);
 
+  const latest = useRef(0);
+  const [readStatus, setReadStatus] = useState("Checking ledger access…");
   const refresh = useCallback(async () => {
+    const current = ++latest.current;
     try {
       const [s, e] = await Promise.all([
         api.summary(tenant || undefined),
         api.events({ tenant: tenant || undefined, limit: PAGE_SIZE, offset }),
       ]);
+      if (current !== latest.current) return;
+      setReadStatus(s.authenticated ? `Authenticated · authorized for ${s.tenant_scope}` : "Local ledger available");
       setSummary(s);
       setEvents(e);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (current !== latest.current) return;
+      setSummary(null);
+      setEvents([]);
+      setDetail(null);
+      setReadStatus(err instanceof ApiError && err.status === 401 ? "Sign in to access the ledger"
+        : err instanceof ApiError && err.status === 403 ? "Tenant access denied"
+        : "Ledger service unavailable");
     }
   }, [tenant, offset]);
 
@@ -42,9 +59,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    setSummary(null);
+    setEvents([]);
+    setReadStatus("Checking ledger access…");
     refresh();
     const interval = setInterval(refresh, 5000);
-    return () => clearInterval(interval);
+    return () => { latest.current++; clearInterval(interval); };
   }, [refresh]);
 
   useEffect(() => {
@@ -67,35 +87,68 @@ export default function App() {
     }
   }
 
-  async function openDetail(requestId: string) {
-    try {
-      setDetail(await api.eventDetail(requestId));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
+  const readSelection = () => new URLSearchParams(window.location.search).get("request");
+  const [selection, setSelection] = useState(readSelection);
+  const [detailRevision, setDetailRevision] = useState(0);
+  const [detailError, setDetailError] = useState("");
+  useEffect(() => {
+    const sync = () => setSelection(readSelection());
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+  useEffect(() => {
+    let active = true;
+    setDetail(null);
+    setDetailError("");
+    if (selection) api.eventDetail(selection)
+      .then(value => { if (active) setDetail(value); })
+      .catch(() => { if (active) setDetailError("The selected request is unavailable to this console session."); });
+    return () => { active = false; };
+  }, [selection, detailRevision]);
+
+  function openDetail(requestId: string | null) {
+    if (selection === requestId) return;
+    const url = new URL(window.location.href);
+    if (requestId) url.searchParams.set("request", requestId);
+    else url.searchParams.delete("request");
+    window.history.pushState({}, "", url);
+    setSelection(requestId);
   }
 
   async function refreshOpenDetail() {
-    if (detail) await openDetail(detail.request.request_id);
+    setDetailRevision(k => k + 1);
     setFeedbackRefreshKey((k) => k + 1);
   }
 
   return (
     <>
+      {readStatus === "Sign in to access the ledger" && <form onSubmit={event => {
+        event.preventDefault();
+        setConsoleCredential(credential);
+        onSessionChange();
+      }}>
+        <label>Console access token <input type="password" required autoComplete="off"
+          value={credential} onChange={event => setCredential(event.target.value)} /></label>
+        <button type="submit">Sign in</button>
+      </form>}
+      {summary?.authenticated && <button onClick={() => {
+        setConsoleCredential("");
+        onSessionChange();
+      }}>Sign out</button>}
       <header>
         <div className="brand-title">
           <div className="brand-icon">CP</div>
           <div>
             <h1>ControlPlane.ai Governance Console</h1>
-            <p>Live, tamper-evident audit ledger stream & policy calibration engine</p>
+            <p>Audit ledger and policy calibration</p>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "flex-end" }}>
           <button className="demo-button" onClick={loadDemoData} disabled={seedingDemo}>
             {seedingDemo ? "Loading demo…" : "▶ Load Demo Data"}
           </button>
-          <span className="status-badge">
-            <span className="pulse-dot" /> Audit Ledger Active
+          <span role="status" className="status-badge">
+            {readStatus}
           </span>
           <select value={tenant} onChange={(e) => setTenant(e.target.value)}>
             <option value="">All Tenant Policies</option>
@@ -110,12 +163,15 @@ export default function App() {
 
       {error && (
         <div className="error-banner">
-          ⚠️ Could not connect to Audit Ledger API: {error}. Make sure <code>console/backend</code> is running on port 8001.
+          {error}
         </div>
       )}
 
+      {detailError && <div role="alert" className="error-banner">{detailError}</div>}
+
       {demoMessage && <div className="demo-banner">{demoMessage}</div>}
 
+      {summary && <>
       <SummaryCards summary={summary} />
 
       <MetricsCharts summary={summary} />
@@ -141,7 +197,8 @@ export default function App() {
         </div>
       </div>
 
-      <EventDetailDrawer detail={detail} onClose={() => setDetail(null)} onReviewSubmitted={refreshOpenDetail} />
+      </>}
+      <EventDetailDrawer detailStatus={Boolean(summary)} detail={detail} onClose={() => openDetail(null)} onReviewSubmitted={refreshOpenDetail} />
     </>
   );
 }

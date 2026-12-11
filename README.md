@@ -1,5 +1,7 @@
 # ControlPLANE live playground patch
 
+The canonical development repository is [VEDAVIKASD/ControlPLANE](https://github.com/VEDAVIKASD/ControlPLANE). Open recovery and feature pull requests against its main branch.
+
 This patch replaces the public showcase's prerecorded GatewayDemo with a prompt playground that sends real requests to the existing gateway, and adds a same-origin Next.js route to proxy the request server-side.
 
 ## Files
