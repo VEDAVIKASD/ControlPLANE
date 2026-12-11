@@ -15,7 +15,7 @@ const button = "rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-3 py-2 te
 const roles = ["viewer", "developer", "admin"];
 
 function Panel({title, children}: {title: string; children: ReactNode}) {
-  return <section className="space-y-4 rounded-xl border border-slate-700 bg-slate-900 p-5">
+  return <section className="min-w-0 space-y-4 rounded-xl border border-slate-700 bg-slate-900 p-5">
     <h2 className="text-xl font-semibold">{title}</h2>{children}
   </section>;
 }
@@ -131,10 +131,10 @@ export default function DeveloperPage() {
   const sample = `curl ${origin}/v1/chat/completions \\\n  -H "Authorization: Bearer \${CONTROLPLANE_API_KEY}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"messages":[{"role":"user","content":"Explain what an AI governance gateway does in two sentences."}],"max_tokens":256}'`;
 
   return <main className="min-h-screen bg-slate-950 px-4 py-8 text-slate-100 sm:px-8">
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto min-w-0 max-w-6xl space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-700 pb-5">
         <div><a href="/" className="text-cyan-300">ControlPlane.ai</a><h1 className="text-3xl font-bold">Developer console</h1></div>
-        {account && <div className="flex flex-wrap items-center gap-3"><span>{account}</span><button className={button} disabled={busy} onClick={() => void run(async () => {
+        {account && <div className="flex flex-wrap items-center gap-3"><span className="break-all">{account}</span><button className={button} disabled={busy} onClick={() => void run(async () => {
           await request(`${api}/logout`, "POST"); setAccount(""); setWorkspaces([]); setSelected(""); setSecret(null);
         })}>Sign out</button></div>}
       </header>
@@ -180,7 +180,7 @@ export default function DeveloperPage() {
           </form>
         </Panel>
         {workspace && !settings && !error && <p role="status">Loading workspace…</p>}
-        {workspace && settings && <div className="grid gap-6 lg:grid-cols-2">
+        {workspace && settings && <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <Panel title="Provider and policy">
             <p>Gemini Flash-Lite · {settings.credential_configured ? "Workspace credential configured" : settings.shared_inference ? "Preview credential configured" : "Workspace credential required"}</p>
             {manager ? <>
