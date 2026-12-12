@@ -17,8 +17,6 @@ export default {
   transpilePackages: ["three"],
   async rewrites() {
     return { fallback: [
-      { source: "/app/:path*", destination: process.env.CONSOLE_FRONTEND_URL
-        ? origin(process.env.CONSOLE_FRONTEND_URL) + "/app/:path*" : "/console" },
       { source: "/api/:path*", destination: origin(consoleOrigin) + "/api/:path*" },
       { source: "/healthz", destination: origin(gatewayOrigin) + "/healthz" },
       { source: "/v1/:path*", destination: origin(gatewayOrigin) + "/v1/:path*" },
