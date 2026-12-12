@@ -54,3 +54,29 @@ The initial PR #3 preview passed deployment provenance and console asset MIME ch
 188 Python tests passed, including native request translation, signature replay, unsupported tool and sensitive-input rejection, governed function calls, incomplete generation accounting, cancellation, throttling, audit persistence and chain verification. Gemini responses in these tests were fixtures. Two Node receipt tests passed. Showcase type checking and production build, console TypeScript and Vite production build, and pip check passed. Both npm audits reported zero vulnerabilities. pip-audit reported no known vulnerabilities in audited dependencies and skipped the local package. Repository-wide Ruff reported 54 findings.
 
 No hosted Gemini completion, actual usage measurement, or signed receipt has been recorded for this revision. Earlier hosted console, isolation and chain checks used the prior provider. Repeat the end-to-end checks with the branch-scoped Gemini credential before promotion.
+
+## Developer Alpha preview · PR #4
+
+A real Chromium onboarding request on the feature branch returned ALLOW through Google Gemini Flash-Lite. The receipt was visible after refresh and its Ed25519 signature verified independently. Neon contained the same 62-token request in controlplane_platform and zero matches in production. An unrelated workspace could neither enumerate nor retrieve it. The hosted role, revoked-key and actual expired-session checks are recorded in [DEVELOPER_ALPHA.md](DEVELOPER_ALPHA.md). Local regression passed 199 Python tests and two receipt-grant tests. The showcase passed TypeScript checking and production build. A 390-pixel browser revealed horizontal overflow in the authenticated workspace, and axe identified the scrollable curl sample as inaccessible from the keyboard.
+
+## Phase 2 acceptance · 12 December 2026 · PR #4
+
+The [feature Preview](https://controlplane-c18us6284-tle-error.vercel.app/developer) reported the GitHub head `72a9ef89456c596439fc163efef4f4a78ae05dd0` at /healthz. The following results supersede the two layout and keyboard findings above.
+
+### Onboarding
+
+Chromium tested sign-in, registration, recovery and a signed-in workspace with a long name and an open receipt. All 16 combinations had document width equal to viewport width and no controls extending past the right edge. The curl example scrolls within its own bounds. Workspace screenshots are available at [320 px](evidence/phase2-320.png), [390 px](evidence/phase2-390.png), [768 px](evidence/phase2-768.png) and [1440 px](evidence/phase2-1440.png).
+
+Enter and Space switched authentication views. Tab moved from email to password to sign-in. All 22 workspace tab stops showed keyboard focus, including the event button. ArrowRight scrolled the focused curl example. Enter opened the receipt and activated sign-out. Automated axe WCAG 2.0/2.1 A and AA checks reported no violations. Screen readers and physical devices were outside this run.
+
+### Shared provider and receipts
+
+A separate [QA deployment](https://controlplane-flh9k2cmg-tle-error.vercel.app/developer) of the same commit temporarily included one additional synthetic workspace in the Preview allowlist. Its scoped request `ed056161-99c4-4351-9a52-0cd2b8792091` returned ALLOW under `customer_support` through `google_gemini` / `gemini-3.5-flash-lite`. One live call used 12 input and 26 output tokens. The unlisted workspace without its own credential received 503 at provider selection. Both test keys were revoked. The branch setting was restored to its original single workspace. The separate QA deployment retains its build-time configuration and should be retired.
+
+Neon preview database `controlplane_platform` matched the decision, policy, token counts and ledger hash. The authorized verification endpoint returned 200 with persistence confirmed and the chain verified through the event. Independent Ed25519 verification with the pinned public key matched the signed request, workspace, policy, decision and hash. On the original Preview both QA workspaces lacked shared access. The owner could still verify the receipt. The other workspace could not list the event and received 404 for both detail and verification, or 403 when explicitly selecting the owner's workspace.
+
+### Access review and regressions
+
+Vercel deployment protection was disabled and public registration succeeded. Registration lacks email ownership verification, an invitation requirement and a bot challenge. Local SQLite checks of the application limiter returned 429 on attempt 11 per account and 31 per peer in a fixed 15-minute window, independently for registration, login and recovery. These limits can affect shared networks and do not establish resistance to distributed abuse. No hosted load test was performed. Protect the Preview and gate registration before widening access.
+
+199 Python tests passed with one Starlette deprecation warning. Both Node receipt tests, showcase type checking and the production-mode showcase build passed. PR #4 remains a draft for review. No production changes were made.

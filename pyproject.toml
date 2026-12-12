@@ -13,6 +13,8 @@ dependencies = [
     "asyncpg>=0.29",
     "pyyaml>=6.0",
     "python-dotenv>=1.0",
+    "argon2-cffi>=23.1",
+    "cryptography>=44",
 ]
 
 [project.optional-dependencies]

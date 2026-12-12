@@ -148,7 +148,7 @@ class GeminiProvider(Provider):
     provider_name = "google_gemini"
     supports_model_routing = False
 
-    def __init__(self):
+    def __init__(self, *, api_key: str | None = None):
         self.fixed_model = os.getenv("GEMINI_MODEL", MODEL)
         version = os.getenv("GEMINI_API_VERSION", DEFAULT_VERSION)
         if self.fixed_model not in {MODEL, "gemini-4-hydrogen"}:
@@ -156,7 +156,7 @@ class GeminiProvider(Provider):
         if version not in {"v1", "v1beta"}:
             raise ValueError("Unsupported GEMINI_API_VERSION")
         self.endpoint = f"{API_ORIGIN}/{version}/interactions"
-        self.key = os.getenv("GEMINI_API_KEY", "").strip()
+        self.key = (os.getenv("GEMINI_API_KEY", "") if api_key is None else api_key).strip()
         self.level = os.getenv("GEMINI_THINKING_LEVEL", "minimal" if self.fixed_model == MODEL else "low").lower()
         self.limit = int(os.getenv("GEMINI_MAX_OUTPUT_TOKENS", "1024" if self.fixed_model == MODEL else "256"))
         self.input_limit = int(os.getenv("GEMINI_MAX_REQUEST_BYTES", "32768"))

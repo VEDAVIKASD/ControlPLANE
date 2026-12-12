@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import (
 
 from gateway.access import hosted
 from ledger.models import Base
+from ledger import platform_models as _platform_models  # noqa: F401
 
 
 _ROOT = Path(__file__).resolve().parent.parent

@@ -21,7 +21,7 @@ class Principal:
 
 def principal(request: Request) -> Principal | None:
     registry = os.getenv("CONTROLPLANE_CREDENTIALS_JSON")
-    if not registry and not hosted():
+    if not registry and not hosted() and os.getenv("CONTROLPLANE_PLATFORM_ENABLED") != "1":
         return None
     if not registry:
         raise HTTPException(503, "Service credentials are not configured")

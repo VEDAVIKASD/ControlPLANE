@@ -1,4 +1,8 @@
-# Recovery checkpoint · 11 December 2026
+# Developer Alpha checkpoint · 11 December 2026
+
+PR #4 on feature/developer-platform is the active Phase 2 preview. Browser onboarding produced a real governed Gemini response and an independently verified Ed25519 receipt. The hosted request ID, tenant-isolation checks, signing public key and release limitations are recorded in [DEVELOPER_ALPHA.md](DEVELOPER_ALPHA.md).
+
+## Historical Phase 1 recovery checkpoint
 
 **Partially operational. Hold production promotion.** PR #2 is open in draft on fix/receipt-recovery. Its deployed head is 799823ed0e3e83291b0231f78b4d43be876b8212. Preview deployment dpl_3TUKVqMcEtzzStpTCCBQcnMqp9yS serves controlplane-gey684xk3-tle-error.vercel.app. Production was last observed on dpl_6rsLfJycaD4cEEg6ZFyQ3vrqhDMa at fc4bd3f. The local checkout began clean.
 
