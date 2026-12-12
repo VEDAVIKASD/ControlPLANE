@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from detectors.hallucination.claim_verifier import ClaimVerifier
 from detectors.hallucination.corpus import load_corpus
+from gateway.preview import unbound_preview
 from gateway.middleware.cost_breaker import CostBreaker
 from gateway.providers.antigravity import AntigravityProvider
 from gateway.providers.base import Provider
@@ -152,4 +153,4 @@ def create_app(
     return app
 
 
-app = create_app()
+app = unbound_preview("controlplane-gateway") or create_app()

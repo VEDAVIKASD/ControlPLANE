@@ -22,19 +22,19 @@ export interface Metric {
 /** Header telemetry pills. */
 export const HEADLINE_METRICS: Metric[] = [
   {
-    label: "Benchmark · Tier 0 p50",
+    label: "Legacy · Tier 0 p50",
     value: "1.71",
     unit: "ms",
     source: "Snapshot committed 2026-08-31 · bench/results/benchmark_results.json → ALWAYS_SHALLOW.latency_ms.p50",
   },
   {
-    label: "Adaptive p95",
+    label: "Legacy adaptive p95",
     value: "2.87",
     unit: "ms",
     source: "Snapshot committed 2026-08-31 · bench/results/benchmark_results.json → ADAPTIVE.latency_ms.p95",
   },
   {
-    label: "Calibration ECE",
+    label: "Legacy ECE",
     value: "0.160",
     source:
       "bench/results/benchmark_results.json → ALWAYS_DEEP.hallucination_calibration.ece (n=320)",

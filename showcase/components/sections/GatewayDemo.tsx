@@ -1,5 +1,8 @@
 "use client";
 
+import examples from "@/lib/governance-examples.json";
+import { Governance, Signals, type Report } from "@/components/Governance";
+
 import { FormEvent, useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, CircleHelp, LoaderCircle, Play, ShieldCheck } from "lucide-react";
 
@@ -15,6 +18,8 @@ type Tenant = {
 };
 
 type GatewayMetadata = {
+  governance?: Report;
+  demo_mode?: boolean;
   request_id?: string;
   tenant_id?: string;
   decision?: string;
@@ -72,6 +77,8 @@ function stringifyError(value: unknown): string {
 }
 
 export function GatewayDemo() {
+  const [exampleIndex, setExampleIndex] = useState(0);
+  const recording = examples[exampleIndex];
   const [tenantId, setTenantId] = useState<Tenant["id"]>("customer_support");
   const [prompt, setPrompt] = useState("");
   const [source, setSource] = useState("");
@@ -178,7 +185,7 @@ export function GatewayDemo() {
     <Section id="gateway-demo" index={4}>
       <div className="pointer-events-auto">
         <Reveal>
-          <SectionLabel index="05">Live Gateway Playground</SectionLabel>
+          <SectionLabel index="05">Gateway Playground</SectionLabel>
         </Reveal>
         <Reveal delay={0.08}>
           <h2 className="mt-5 max-w-3xl text-[clamp(1.9rem,3.6vw,3rem)] font-extrabold leading-[1.05] tracking-[-0.03em] text-white">
@@ -189,12 +196,26 @@ export function GatewayDemo() {
         </Reveal>
         <Reveal delay={0.14}>
           <p className="mt-5 max-w-2xl text-[15px] leading-relaxed text-white/60">
-            Submit a prompt to the deployed ControlPlane gateway. The response, decision, request ID, and findings below are populated from that request—not prerecorded scenarios. Requests may fail if the upstream provider is unavailable or the gateway is not configured.
+            Browse recorded examples or run a new request through the gateway with a synthetic provider. Real inference requires a private workspace.
           </p>
         </Reveal>
 
         <Reveal delay={0.2}>
           <GlassCard className="mt-8 p-5 sm:p-6">
+            <section aria-label="Recorded governance examples" className="mb-6 border-b border-white/15 pb-6 text-sm text-white/80">
+              <h3 className="font-semibold text-cyan-200">Simulation · Customer Support</h3>
+              <p className="my-2">Recorded gateway tests with synthetic completions. No live model or receipt.</p>
+              <div className="flex flex-wrap gap-2">
+                {examples.map((sample,i) => <button type="button" key={sample.label}
+                  aria-pressed={i === exampleIndex} onClick={() => setExampleIndex(i)}
+                  className="rounded-lg border border-white/20 px-3 py-2 aria-pressed:border-cyan-300 aria-pressed:bg-cyan-900/60">{sample.label}</button>)}
+              </div>
+              <div aria-live="polite" className="mt-4 rounded-xl bg-black/30 p-4">
+                <p className="mb-2 break-words">{recording.stage} · {recording.example}</p>
+                <strong className="text-cyan-200">{recording.decision} · {recording.level} · Synthetic inference calls {recording.provider_calls}</strong>
+                <Signals items={recording.findings}/>
+              </div>
+            </section>
             <form onSubmit={runRequest} className="space-y-5">
               <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
                 <label className="block">
@@ -263,7 +284,7 @@ export function GatewayDemo() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="flex items-center gap-2 text-[11px] text-white/40">
                   <ShieldCheck size={14} aria-hidden />
-                  Live request · tenant policy applied server-side
+                  Synthetic execution · no Gemini usage
                 </p>
                 <button
                   type="submit"
@@ -271,7 +292,7 @@ export function GatewayDemo() {
                   className={cn("inline-flex items-center gap-2 rounded-xl border border-cyber-cyan/40 bg-cyber-cyan/10 px-5 py-3 font-mono text-[11px] uppercase tracking-[0.12em] text-cyber-cyan transition hover:bg-cyber-cyan/15 disabled:cursor-not-allowed disabled:opacity-50")}
                 >
                   {isRunning ? <LoaderCircle size={15} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}
-                  {isRunning ? "Running request…" : "Run request"}
+                  {isRunning ? "Running request…" : "Run synthetic request"}
                 </button>
               </div>
             </form>
@@ -314,6 +335,8 @@ export function GatewayDemo() {
                     <p className="mt-2 font-mono text-sm text-white/80">{typeof metadata.handler_ms === "number" ? `${metadata.handler_ms.toFixed(0)} ms` : "Not reported"}</p>
                   </div>
                 </div>
+                {metadata.demo_mode && <p>Synthetic provider · no live inference</p>}
+                <Governance report={metadata.governance}/>
                 <div className="mt-5 border-t border-white/[0.07] pt-4">
                   <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/40">Model response</p>
                   {typeof answer === "string" && answer.length > 0 ? (
@@ -325,7 +348,7 @@ export function GatewayDemo() {
               </GlassCard>
 
               <GlassCard className="p-5 sm:p-6">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {auditVerification === "confirmed" ? (
                     <CheckCircle2 size={15} className="text-emerald-300" aria-hidden />
                   ) : auditVerification === "checking" ? (
@@ -334,13 +357,13 @@ export function GatewayDemo() {
                     <AlertCircle size={15} className="text-amber-300" aria-hidden />
                   )}
                   <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/45">Request and audit metadata</p>
-                  <a href={`/console/receipt/${metadata.request_id}?policy=${resultPolicy}`}>View audit receipt</a>
+                  <a className="shrink-0" href={`/console/receipt/${metadata.request_id}?policy=${resultPolicy}`}>View audit receipt</a>
                 </div>
                 <dl className="mt-4 grid gap-4 sm:grid-cols-2">
                   <div><dt className="text-[10px] uppercase tracking-[0.14em] text-white/35">Request ID</dt><dd className="mt-1 break-all font-mono text-xs text-white/75">{metadata.request_id}</dd></div>
                   <div><dt className="text-[10px] uppercase tracking-[0.14em] text-white/35">Tenant</dt><dd className="mt-1 font-mono text-xs text-white/75">{metadata.tenant_id ?? tenantId}</dd></div>
                   <div><dt className="text-[10px] uppercase tracking-[0.14em] text-white/35">Model reported by gateway</dt><dd className="mt-1 break-all font-mono text-xs text-white/75">{metadata.model_used ?? result.model ?? "Not reported"}</dd></div>
-                  <div><dt className="text-[10px] uppercase tracking-[0.14em] text-white/35">Adaptive scrutiny tier</dt><dd className="mt-1 font-mono text-xs text-white/75">{typeof metadata.tier === "number" ? metadata.tier : "Not reported"}</dd></div>
+                  <div><dt className="text-[10px] uppercase tracking-[0.14em] text-white/35">Legacy output tier</dt><dd className="mt-1 font-mono text-xs text-white/75">{typeof metadata.tier === "number" ? metadata.tier : "Not reported"}</dd></div>
                   <div><dt>Provider</dt><dd>{metadata.provider ?? "Unavailable"}</dd></div>
                   <div><dt>Provider inference</dt><dd>{typeof metadata.provider_ms === "number" ? `${metadata.provider_ms.toFixed(0)} ms` : "Unavailable"}</dd></div>
                   <div><dt>Audit persistence</dt><dd>{typeof metadata.audit_ms === "number" ? `${metadata.audit_ms.toFixed(0)} ms` : "Unavailable"}</dd></div>
@@ -382,7 +405,7 @@ export function GatewayDemo() {
         <Reveal delay={0.25}>
           <p className="mt-4 flex items-start gap-2 font-mono text-[10px] leading-relaxed text-white/30">
             <CircleHelp size={12} className="mt-0.5 shrink-0" aria-hidden />
-            This playground sends a live request to the configured gateway. A request ID confirms gateway metadata was returned; audit persistence must be checked against the backend ledger before being described as independently verified.
+            Recorded examples use synthetic data. For submitted requests, check provider mode and ledger status separately. A request ID alone cannot establish persistence.
           </p>
         </Reveal>
       </div>

@@ -29,8 +29,8 @@ export function TopNav() {
           "shadow-[0_18px_50px_-30px_rgba(0,0,0,0.7)]"
         )}
       >
-        <a href="#hero" className="group flex shrink-0 items-center gap-2">
-          <span className="relative grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#182236] border border-white/[0.08]">
+        <a href="#hero" className="group flex min-w-0 items-center gap-2">
+          <span className="relative hidden min-[410px]:grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#182236] border border-white/[0.08]">
             <Hexagon size={14} className="text-white" strokeWidth={2.4} />
           </span>
           <span className="flex flex-col justify-center leading-none">

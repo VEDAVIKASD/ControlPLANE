@@ -50,7 +50,7 @@ export const api = {
     return getJSON<EventRow[]>(`/api/events?${params.toString()}`);
   },
 
-  verify: (id: string) => getJSON<{chain: "verified" | "failed" | "unavailable"}>(
+  verify: (id: string) => getJSON<{signed_receipt?: {algorithm:string}; chain: "verified" | "failed" | "unavailable"}>(
     `/api/events/${encodeURIComponent(id)}/verification`),
 
   eventDetail: (requestId: string) => getJSON<EventDetail>(`/api/events/${encodeURIComponent(requestId)}`),

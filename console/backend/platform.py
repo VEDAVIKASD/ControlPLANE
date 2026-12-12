@@ -1,4 +1,5 @@
 """Browser account, workspace and credential management."""
+import json
 import os
 import re
 import secrets
@@ -20,6 +21,7 @@ from starlette.concurrency import run_in_threadpool
 from gateway.access import hosted
 from gateway.platform_access import (
     shared_inference_allowed,
+    decrypt_provider_key,
     BUILDERS,
     KEY_PREFIX,
     MANAGERS,
@@ -31,7 +33,9 @@ from gateway.platform_access import (
     require_browser_write,
     session_account,
 )
+from ledger.audit import AuditLedger, AuditRecord
 from ledger.platform_models import (
+    Activation,
     Account,
     BrowserSession,
     Invitation,
@@ -156,19 +160,114 @@ async def issue_session(session, request, response, account):
                         httponly=True, samesite="strict")
 
 
-@router.post("/register", status_code=201)
-async def register(data: Login, request: Request, session: Session):
-    email = email_address(data.email)
-    password = password_value(data.password, new=True)
-    await limit_attempts(session, request, "register", email)
-    recovery = secrets.token_urlsafe(32)
-    session.add(Account(id=str(uuid4()), email=email,
-                        password_hash=await run_in_threadpool(hasher.hash, password),
-                        recovery_hash=digest(recovery)))
+@router.post("/register", include_in_schema=False)
+async def register():
+    raise HTTPException(403, "Private onboarding only. Ask your administrator for an activation code.")
+
+
+class ActivationTarget(BaseModel):
+    email: str
+    activation_digest: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")] | None = None
+
+
+class Provision(ActivationTarget):
+    workspace: Name
+
+
+class Activate(Login):
+    activation_code: SecretStr
+
+
+def provisioner(request: Request):
+    # Independent of all workspace, service, and browser credentials.
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not re.fullmatch(r"cp_staff_[A-Za-z0-9_-]{43}", token):
+        raise HTTPException(403, "Staff authorization required.")
     try:
+        entry = json.loads(os.environ.get("CONTROLPLANE_PROVISIONERS") or "{}")[digest(token)]
+        actor = entry["actor"]
+        if (isinstance(actor, str) and re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", actor)
+                and type(entry["expires_at"]) is int and entry["expires_at"] > time.time()):
+            return actor
+    except (KeyError, ValueError, TypeError):
+        pass
+    raise HTTPException(403, "Staff authorization required.")
+
+
+async def onboarding_event(session, account, workspace, kind, actor):
+    await AuditLedger(session).record(AuditRecord(
+        request_id=str(uuid4()), tenant_id=workspace, kind=kind, policy_name="private_onboarding",
+        decision="ALLOW", action={"actor": actor, "account_id": account}), commit=False)
+
+
+@router.post("/provision", status_code=201)
+async def provision(data: Provision, session: Session, actor: Annotated[str, Depends(provisioner)]):
+    email = email_address(data.email)
+    token = secrets.token_urlsafe(32) if data.activation_digest is None else None
+    code_hash = digest(token) if token else data.activation_digest
+    expires = int(time.time()) + 86400
+    account, org, workspace = (str(uuid4()) for _ in range(3))
+    try:
+        # Unusable random bootstrap credentials. Activation replaces both in one transaction.
+        session.add(Account(id=account, email=email, password_hash=dummy_password_hash,
+                            recovery_hash=digest(secrets.token_urlsafe(32))))
+        await session.flush()
+        session.add(Organization(id=org, name=data.workspace, owner_id=account))
+        await session.flush()
+        session.add(Workspace(id=workspace, organization_id=org, name=data.workspace,
+                              policy="customer_support"))
+        await session.flush()
+        session.add(Membership(workspace_id=workspace, account_id=account, role="owner"))
+        session.add(Activation(account_id=account, workspace_id=workspace, digest=code_hash,
+                               expires_at=expires))
+        await onboarding_event(session, account, workspace, "provision", actor)
         await session.commit()
     except IntegrityError:
-        raise HTTPException(409, "Unable to register with this address.") from None
+        raise HTTPException(409, "Account or activation already exists.") from None
+    return {"workspace_id": workspace, "expires_at": expires,
+            **({"activation_code": token} if token else {})}
+
+
+@router.post("/reissue")
+async def reissue(data: ActivationTarget, session: Session, actor: Annotated[str, Depends(provisioner)]):
+    email = email_address(data.email)
+    token = secrets.token_urlsafe(32) if data.activation_digest is None else None
+    expires = int(time.time()) + 86400
+    try:
+        pending = await session.scalar(update(Activation).where(
+            Activation.account_id == select(Account.id).where(Account.email == email).scalar_subquery()
+        ).values(digest=digest(token) if token else data.activation_digest,
+                 expires_at=expires).returning(Activation))
+        if not pending:
+            raise HTTPException(404, "No pending activation.")
+        await onboarding_event(session, pending.account_id, pending.workspace_id, "reissue", actor)
+        await session.commit()
+    except IntegrityError:
+        raise HTTPException(409, "Activation unavailable.") from None
+    return {"workspace_id": pending.workspace_id, "expires_at": expires,
+            **({"activation_code": token} if token else {})}
+
+
+@router.post("/activate")
+async def activate(data: Activate, request: Request, session: Session):
+    email = email_address(data.email)
+    password = password_value(data.password, new=True)
+    await limit_attempts(session, request, "activate", email)
+    code = data.activation_code.get_secret_value()
+    denied = HTTPException(401, "Invalid or expired activation details.")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", code):
+        raise denied
+    pending = await session.scalar(delete(Activation).where(
+        Activation.digest == digest(code), Activation.expires_at > int(time.time()),
+        Activation.account_id == select(Account.id).where(Account.email == email).scalar_subquery()
+    ).returning(Activation))
+    if not pending:
+        raise denied
+    recovery = secrets.token_urlsafe(32)
+    await session.execute(update(Account).where(Account.id == pending.account_id).values(
+        password_hash=await run_in_threadpool(hasher.hash, password), recovery_hash=digest(recovery)))
+    await onboarding_event(session, pending.account_id, pending.workspace_id, "activation", pending.account_id)
+    await session.commit()
     return {"recovery_code": recovery}
 
 
@@ -179,7 +278,8 @@ async def login(data: Login, request: Request, response: Response, session: Sess
     await limit_attempts(session, request, "login", email)
     account = await session.scalar(select(Account).where(Account.email == email))
     encoded = account.password_hash if account else dummy_password_hash
-    if not await run_in_threadpool(_verify, encoded, password) or not account:
+    if (not await run_in_threadpool(_verify, encoded, password) or not account
+            or await session.get(Activation, account.id)):
         raise HTTPException(401, "Invalid sign-in details.")
     # Lock and recheck the hash so recovery cannot race session creation.
     current = await session.get(Account, account.id, populate_existing=True, with_for_update=True)
@@ -286,10 +386,17 @@ async def change_policy(tenant: str, data: PolicyAssignment, session: Session, a
 async def change_provider(tenant: str, data: ProviderSettings, session: Session, account: User):
     await membership(session, account, tenant, MANAGERS, lock=True)
     key = data.api_key.get_secret_value().strip()
-    if not re.fullmatch(r"[A-Za-z0-9_-]{20,200}", key):
+    if not key:
         raise HTTPException(400, "Enter a Gemini API key.")
+    # AI Studio authorization keys can include a dotted prefix and exceed the
+    # legacy length limit. Check the transport format without contacting Google.
+    if not re.fullmatch(r"[A-Za-z0-9_-]{20,200}|AQ\.[A-Za-z0-9_./+-]{17,2045}={0,2}", key):
+        raise HTTPException(400, "Paste the complete Gemini key without quotes or internal spaces.")
     ws = await session.get(Workspace, tenant)
-    ws.provider_secret = encrypt_provider_key(tenant, key)
+    encrypted = encrypt_provider_key(tenant, key)
+    if not secrets.compare_digest(decrypt_provider_key(tenant, encrypted), key):
+        raise HTTPException(503, "Workspace credential storage unavailable.")
+    ws.provider_secret = encrypted
     await session.commit()
     return {"credential_configured": True}
 
