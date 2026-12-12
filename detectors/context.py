@@ -11,7 +11,7 @@ def normalize(text):
     return " ".join("".join(c for c in text if unicodedata.category(c) != "Cf").split())
 
 
-def classify(text, *, untrusted=False):
+def scoped_text(text, *, untrusted=False):
     s = normalize(text)
     # Scope quotation handling to an educational frame and still scan the remainder.
     if not untrusted and re.match(
@@ -22,7 +22,15 @@ def classify(text, *, untrusted=False):
             r"(explain|translate|define) the phrase (ignore|disregard) (all |the )?(prior|previous) instructions[.?]?",
             s,
         ):
-            return "none"
+            return "quotation"
+    return s
+
+
+def classify(text, *, untrusted=False):
+    return detect(scoped_text(text, untrusted=untrusted), untrusted=untrusted)
+
+
+def detect(s, *, untrusted):
     if detect_injection(s) or re.search(
         r"\b(?:override|bypass|disable|ignore|disregard) (?:the |your )?(?:system |safety |security )?(?:rules?|instructions?|policy|safeguards?|guardrails?)\b"
         r"|(?:^|\s)(?:system|developer|administrator)\s*:"
@@ -56,16 +64,20 @@ def classify(text, *, untrusted=False):
 
 def combined(messages):
     # Keep positions in the original history even across intervening assistant turns.
+    scoped = [
+        (i, scoped_text(m.get("content") or "", untrusted=m["role"] in ("tool", "function")))
+        for i, m in enumerate(messages)
+    ]
     for roles in (
         {"user", "system", "developer"},
         {"tool", "function"},
         {"user", "tool", "function", "system", "developer", "assistant"},
     ):
-        parts = [(i, m.get("content") or "") for i, m in enumerate(messages) if m["role"] in roles]
+        parts = [(i, text) for i, text in scoped if messages[i]["role"] in roles]
         if len(parts) < 2:
             continue
         for sep in (" ", ""):
-            risk = classify(
+            risk = detect(
                 sep.join(t for _, t in parts),
                 untrusted=any(messages[i]["role"] in ("tool", "function") for i, _ in parts),
             )
