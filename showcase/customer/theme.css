@@ -413,3 +413,591 @@
   position: relative;
   top: 18vh;
 }
+.cp {
+  --bg: #f8f9fc;
+  --surface: #fff;
+  --ink: #191a25;
+  --sub: #565d70;
+  --line: #e3e5ed;
+  --brand: #5437c7;
+  --tint: #eeeafe;
+  --unit: 4px;
+  --pad: calc(5 * var(--unit));
+  --gap: calc(4 * var(--unit));
+  --r: 11px;
+  --side: 224px;
+  font:
+    14px/1.5 "Inter",
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.012em;
+  font-variant-numeric: tabular-nums;
+}
+.cp.dark {
+  --bg: #101115;
+  --surface: #191a21;
+  --sub: #b5b7c7;
+  --ink: #f4f3fb;
+  --line: #33353f;
+  --brand: #c0afff;
+  --tint: #322953;
+}
+.cp :is(svg, header button) {
+  flex: none;
+}
+.cp svg {
+  stroke-width: 1.8;
+}
+.cp :is(h2, h3) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cp h2 {
+  font-size: 15px;
+}
+.cp h1 {
+  font-size: 25px;
+  line-height: 1.25;
+  letter-spacing: -0.04em;
+}
+.cp h1:focus {
+  outline: none;
+}
+.cp main {
+  max-width: 1380px;
+  padding: 26px clamp(14px, 3vw, 44px) 50px;
+  gap: var(--gap);
+}
+.cp .box,
+.cp dialog {
+  padding: var(--pad);
+  gap: var(--gap);
+  border-radius: var(--r);
+  box-shadow: 0 1px 3px #10152704;
+}
+.cp .box > .box {
+  box-shadow: none;
+}
+.cp header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding: 9px clamp(12px, 3vw, 44px);
+  height: 58px;
+}
+.cp header select {
+  font-size: 13px;
+  padding-inline: 5px;
+  max-width: 48%;
+  margin: 0;
+}
+.cp .crumb {
+  display: flex;
+  align-items: center;
+  color: var(--sub);
+  gap: 14px;
+  font-size: 13px;
+}
+.cp .spacer {
+  flex: 1;
+}
+.cp .brand {
+  letter-spacing: -0.045em;
+  font-size: 17px;
+}
+.cp .brand svg,
+.cp .avatar {
+  background: #6244d8;
+  color: #fff;
+  padding: 5px;
+  width: 29px;
+  height: 29px;
+  border-radius: 8px;
+}
+.cp aside {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 16px 12px;
+  z-index: 5;
+}
+.cp nav small {
+  font-weight: 600;
+  font-size: 10.5px;
+  letter-spacing: 0.095em;
+  margin-top: 24px;
+}
+.cp nav a {
+  font-weight: 500;
+  padding: 8px 12px;
+  gap: 11px;
+}
+.cp nav a[aria-current] {
+  font-weight: 650;
+}
+.cp .account {
+  border-top: 1px solid var(--line);
+  padding: 16px 6px 0;
+  margin-top: auto;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.cp .account > div {
+  min-width: 0;
+}
+.cp .account p {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp .avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--tint);
+  color: var(--brand);
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 50%;
+}
+.cp.mini .account > div {
+  display: none;
+}
+.cp button,
+.cp input,
+.cp select,
+.cp textarea {
+  font-size: 13px;
+  padding: 7px 11px;
+  min-height: 36px;
+  border-color: color-mix(in srgb, var(--sub) 32%, var(--surface));
+}
+.cp button {
+  box-shadow: 0 1px 2px #11182708;
+}
+.cp button.primary {
+  background: #583ccc;
+  border-color: #583ccc;
+}
+.cp button:disabled {
+  cursor: not-allowed;
+}
+.cp header button {
+  box-shadow: none;
+  padding: 6px;
+}
+.cp input::placeholder,
+.cp textarea::placeholder {
+  color: var(--sub);
+}
+.cp label {
+  font-weight: 550;
+  font-size: 13px;
+}
+.cp label :is(input, select, textarea) {
+  font-weight: 400;
+}
+.cp .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.5;
+  font-weight: 600;
+  text-transform: capitalize;
+  letter-spacing: 0;
+  border: 0;
+  border-radius: 20px;
+  padding: 4px 9px;
+  font-size: 12px;
+  color: var(--sub);
+  background: var(--bg);
+}
+.cp .badge i,
+.cp .dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 100%;
+  background: currentColor;
+}
+.cp .badge:is(.ALLOW, .BLOCK, .ERROR, .ESCALATE, .MODIFY) {
+  color: var(--tone);
+  background: color-mix(in srgb, currentColor 10%, var(--surface));
+}
+.cp .ALLOW {
+  --tone: var(--ok);
+}
+.cp .BLOCK,
+.cp .ERROR {
+  --tone: var(--bad);
+}
+.cp .ESCALATE {
+  --tone: var(--warn);
+}
+.cp .MODIFY {
+  --tone: var(--brand);
+}
+.cp .segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  background: var(--bg);
+  padding: 4px;
+  border-radius: 9px;
+  width: fit-content;
+  max-width: 100%;
+}
+.cp .segments button {
+  border: 0;
+  box-shadow: none;
+  background: none;
+  color: var(--sub);
+  min-height: 30px;
+  padding: 5px 11px;
+  font-weight: 550;
+}
+.cp .segments [aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--brand);
+  box-shadow: 0 1px 4px #23233720;
+}
+.cp .facts > div,
+.cp .item {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.cp .facts > div:last-child,
+.cp .item:last-child {
+  border: 0;
+}
+.cp dt {
+  color: var(--sub);
+  font-size: 13px;
+}
+.cp dd {
+  font-weight: 550;
+  max-width: 100%;
+}
+.cp .empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 32px 10px;
+}
+.cp .empty > svg {
+  color: var(--brand);
+  margin-bottom: 4px;
+}
+.cp .empty p {
+  max-width: 44ch;
+}
+.cp a svg {
+  display: inline;
+}
+.cp .hint {
+  position: relative;
+  display: inline-flex;
+  cursor: help;
+  color: var(--sub);
+}
+.cp .hint span {
+  display: none;
+  position: absolute;
+  z-index: 3;
+  top: 22px;
+  right: -16px;
+  width: min(220px, 65vw);
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 450;
+  letter-spacing: 0;
+  padding: 10px;
+  border-radius: 8px;
+}
+.cp .hint:is(:hover, :focus) span {
+  display: block;
+}
+.cp .notice {
+  background: var(--tint);
+  color: var(--ink);
+  border-radius: 9px;
+  padding: 14px;
+  line-height: 1.65;
+  font-size: 13px;
+}
+.cp dialog {
+  width: min(94vw, 490px);
+  box-shadow: 0 16px 80px #0002;
+}
+.cp dialog.drawer {
+  width: min(100%, 640px);
+  height: 100dvh;
+  max-width: 100%;
+  max-height: 100dvh;
+  border-radius: 0;
+  margin: 0 0 0 auto;
+  padding-top: 0;
+  gap: 20px;
+}
+.cp dialog.drawer > .row:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cp .toolbar,
+.cp .inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+.cp .toolbar > input {
+  flex: 1 1 190px;
+}
+.cp .toolbar > select {
+  width: auto;
+}
+.cp .stack {
+  gap: 12px;
+}
+.cp .scroll {
+  border-radius: 8px;
+}
+.cp th {
+  background: var(--bg);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  position: sticky;
+  top: 0;
+}
+.cp td,
+.cp th {
+  padding: 10px;
+}
+.cp td button {
+  font-size: 12px;
+  box-shadow: none;
+  min-height: 26px;
+  padding: 0;
+}
+.cp td p {
+  font-size: 12px;
+}
+.cp .mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.cp .split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.cp .kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(134px, 1fr));
+  gap: 1px;
+  border: 1px solid var(--line);
+  background: var(--line);
+  border-radius: var(--r);
+  overflow: hidden;
+}
+.cp .kpis > div {
+  padding: 16px;
+  background: var(--surface);
+  display: grid;
+  gap: 6px;
+}
+.cp .kpis strong {
+  font-size: 24px;
+  letter-spacing: -0.04em;
+}
+.cp .kpis p {
+  font-size: 13px;
+}
+.cp .setup {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(0, 2.2fr);
+  gap: 24px;
+}
+.cp .setup .track > div,
+.cp .track .violet {
+  background: var(--brand);
+}
+.cp .step {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  padding: 10px;
+  border-radius: 7px;
+  background: var(--bg);
+}
+.cp .step:hover {
+  background: var(--tint);
+  text-decoration: none;
+}
+.cp .step .done {
+  color: var(--ok);
+}
+.cp .step svg:last-child {
+  margin-left: auto;
+  color: var(--sub);
+}
+.cp .setup .grid2 {
+  gap: 8px;
+}
+.cp .plot {
+  max-height: 190px;
+}
+.cp .plot > div div {
+  border-radius: 3px;
+}
+.cp .plot small {
+  letter-spacing: 0;
+}
+.cp .timeline {
+  border-left: 2px solid var(--line);
+  margin-left: 7px;
+  display: grid;
+  gap: 20px;
+  padding: 3px 0 3px 20px;
+}
+.cp .timeline > div {
+  position: relative;
+}
+.cp .timeline > div:before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: -26px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--brand);
+  outline: 3px solid var(--surface);
+}
+.cp .timeline p {
+  font-size: 13px;
+}
+.cp .timeline .item {
+  padding: 8px 0;
+}
+.cp .menu-line {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 14px;
+  border-color: var(--line);
+}
+.cp .menu-line > span {
+  min-width: 0;
+}
+.cp .menu-line p {
+  font-size: 12px;
+  font-weight: 450;
+}
+.cp .menu-line:hover {
+  background: var(--bg);
+}
+.cp .doc {
+  scroll-margin-top: 80px;
+}
+.cp pre {
+  background: #171827;
+  color: #e9ebfa;
+  line-height: 1.85;
+  font-size: 12px;
+  padding: 18px;
+}
+.cp pre .str {
+  color: #98e8c2;
+}
+.cp pre .kw {
+  color: #c2acff;
+}
+.cp input[type="range"] {
+  accent-color: var(--brand);
+  padding: 0;
+}
+@media (max-width: 1100px) {
+  .cp .setup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 960px) {
+  .cp aside {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  .cp .split,
+  .cp .grid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cp .crumb {
+    display: none;
+  }
+  .cp {
+    --pad: 14px;
+    --gap: 12px;
+  }
+  .cp .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cp .kpis > div {
+    padding: 12px;
+  }
+  .cp main {
+    padding-top: 18px;
+  }
+  .cp .hint span {
+    left: -100px;
+    right: auto;
+    width: 170px;
+  }
+  .cp header select {
+    max-width: 53%;
+  }
+  .cp .box {
+    min-width: 0;
+  }
+}
+
+.cp .search {
+  display: flex;
+  align-items: center;
+  position: relative;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.cp .search svg {
+  position: absolute;
+  left: 12px;
+  color: var(--sub);
+}
+.cp .search input {
+  padding-left: 36px;
+}
+.cp .description {
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 450;
+}

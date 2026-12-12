@@ -80,11 +80,13 @@ export function CopyValue({ value }: { value: string }) {
   );
 }
 export function Modal({
+  drawer = false,
   title,
   close,
   children,
 }: {
   title: string;
+  drawer?: boolean;
   close: () => void;
   children: ReactNode;
 }) {
@@ -95,7 +97,12 @@ export function Modal({
     return () => d.close();
   }, []);
   return (
-    <dialog ref={ref} aria-label={title} onCancel={close}>
+    <dialog
+      className={drawer ? "drawer" : undefined}
+      ref={ref}
+      aria-label={title}
+      onCancel={close}
+    >
       <div className="row">
         <h2>{title}</h2>
         <button onClick={close}>Close</button>

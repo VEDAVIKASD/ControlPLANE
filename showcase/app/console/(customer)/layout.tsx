@@ -27,7 +27,7 @@ import { Context, Modal, Wait, useAction } from "@/customer/ui";
 import "@/customer/theme.css";
 const links = [
   ["Governance", "Overview", "", LayoutDashboard],
-  ["", "Live events", "events", Activity],
+  ["", "Request explorer", "events", Activity],
   ["", "Policies", "policies", ShieldCheck],
   ["", "Audit receipts", "receipts", FileCheck],
   ["", "Human review", "reviews", Inbox],
@@ -103,7 +103,16 @@ export default function Layout({ children }: { children: ReactNode }) {
         <Wait {...(user.data ? spaces : user)} />
       ) : (
         <>
-          <aside>{nav}</aside>
+          <aside>
+            {nav}
+            <div className="account">
+              <b className="avatar">{user.data.email[0].toUpperCase()}</b>
+              <div>
+                <strong>{ws?.name}</strong>
+                <p>{user.data.email}</p>
+              </div>
+            </div>
+          </aside>
           {open && (
             <Modal title="Navigation" close={() => O(false)}>
               {nav}
@@ -119,6 +128,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                 <Menu />
               </button>
               <button
+                title="Toggle sidebar"
                 aria-label="Toggle sidebar"
                 className="desktop"
                 onClick={() => M(!mini)}
@@ -140,7 +150,13 @@ export default function Layout({ children }: { children: ReactNode }) {
                   ))}
                 </select>
               )}
+              <span className="crumb">
+                {" "}
+                / <span>{title}</span>
+              </span>
+              <span className="spacer" />
               <button
+                title="Toggle theme"
                 aria-label="Toggle theme"
                 onClick={() => {
                   localStorage.theme = dark ? "light" : "dark";
@@ -169,7 +185,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                 <h1 id="page-title" tabIndex={-1}>
                   {title}
                 </h1>
-                <small>{ws?.role}</small>
+                <span className="badge">{ws?.role}</span>
               </div>
               {ws ? (
                 <Context.Provider

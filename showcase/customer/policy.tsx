@@ -1,6 +1,44 @@
+import { useState } from "react";
+import { Facts, State } from "./parts";
 import { api } from "./client";
 import { useSpace, Panel, Wait, useAction } from "./ui";
 import { useConfig } from "./data";
+function Appetite({ initial }: { initial: number }) {
+  const [v, V] = useState(String(initial));
+  return (
+    <>
+      <label>
+        Risk appetite
+        <input
+          aria-label="Risk appetite"
+          type="range"
+          min="0"
+          max="1"
+          step="0.01"
+          value={v}
+          onChange={(e) => V(e.target.value)}
+        />
+      </label>
+      <div className="row">
+        <small>Permissive</small>
+        <small>Strict</small>
+      </div>
+      <label>
+        Exact threshold setting
+        <input
+          name="risk"
+          type="number"
+          min="0"
+          max="1"
+          step="0.01"
+          required
+          value={v}
+          onChange={(e) => V(e.target.value)}
+        />
+      </label>
+    </>
+  );
+}
 export function Policies() {
   const { root, ws, manager } = useSpace(),
     q = useConfig(),
@@ -16,7 +54,10 @@ export function Policies() {
         <Panel
           title={c.policies.find((p) => p.id === c.policy)?.name || c.policy}
         >
-          <code>{c.policy}</code>
+          <div className="inline">
+            <State value="Assigned" tone="MODIFY" />
+            <span className="mono">{c.policy}</span>
+          </div>
           <p>{r.description}</p>
           {c.policy_seen ? (
             <p>Policy review acknowledged</p>
@@ -62,13 +103,22 @@ export function Policies() {
           )}
         </Panel>
         <Panel title="Enforcement">
-          <p>{r.allowed_remediations.join(" · ")}</p>
-          <p>
-            Unknown claims · {r.unverifiable_handling}
-            <br />
-            Detector failure · {r.fail_mode}
-            <br />
-            Personal data · {r.pii.enabled ? r.pii.remediation : "Disabled"}
+          <div className="inline">
+            {r.allowed_remediations.map((k) => (
+              <State key={k} value={k} tone={k} />
+            ))}
+          </div>
+          <Facts
+            rows={[
+              ["Unverified claims", r.unverifiable_handling],
+              ["Detector failure", r.fail_mode],
+              ["Personal data", r.pii.enabled ? r.pii.remediation : "Disabled"],
+            ]}
+          />
+          <p className="notice">
+            Higher values trigger intervention sooner. The midpoint keeps the
+            policy defaults. This control cannot disable mandatory input holds,
+            required evaluation or tool checks.
           </p>
           <p>Risk appetite · {c.appetite}</p>
           {manager && (
@@ -89,24 +139,15 @@ export function Policies() {
                 );
               })}
             >
-              <label>
-                Appetite (0 permissive to 1 strict)
-                <input
-                  type="number"
-                  name="risk"
-                  min={0}
-                  max={1}
-                  step=".01"
-                  defaultValue={c.appetite}
-                  required
-                />
-              </label>
+              <Appetite key={c.appetite} initial={c.appetite} />
               <button disabled={a.busy}>Update appetite</button>
             </form>
           )}
         </Panel>
         <Panel title="Evidence and scrutiny">
-          <b>{c.mode}</b>
+          <div>
+            <State value={c.mode} tone="MODIFY" />
+          </div>
           <p>
             {c.mode === "required"
               ? "Input and eligible output claims require semantic evaluation. Missing or conflicting evidence withholds the response."
@@ -131,7 +172,10 @@ export function Policies() {
             Verified provenance ·{" "}
             {t.require_verified_provenance ? "Required by gate" : "Optional"}
           </p>
-          <p>The gateway evaluates proposed calls and does not execute them.</p>
+          <p>
+            The gate checks whether an action could pass untrusted data to a
+            sensitive destination. The gateway never executes proposed calls.
+          </p>
         </Panel>
       </div>
     </>

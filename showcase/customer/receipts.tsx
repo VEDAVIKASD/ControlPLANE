@@ -2,47 +2,29 @@ import { useEffect, useState } from "react";
 import { api, useLoad } from "./client";
 import { CopyValue, useAction, useSpace, Wait } from "./ui";
 import { Detail } from "./data";
-type Receipt = {
-  request_id: string;
-  tenant_id: string;
-  chain: string;
-  persisted: boolean;
-  signed_receipt?: { algorithm: string; signature: string; payload: string };
+import { verify, type Result, type Receipt } from "./verification";
+import { Facts, State } from "./parts";
+const waiting: Result = {
+  signature: "Not yet verified",
+  payload: "Not yet verified",
 };
-const bytes = (s: string) => Uint8Array.from(atob(s), (x) => x.charCodeAt(0));
-export async function verify(r: Receipt, d: Detail["request"], key: string) {
-  const s = r.signed_receipt;
-  if (!s || !crypto.subtle) return "Unavailable";
-  try {
-    const pk = await crypto.subtle.importKey(
-      "raw",
-      bytes(key),
-      "Ed25519",
-      false,
-      ["verify"],
-    );
-    const valid = await crypto.subtle.verify(
-      "Ed25519",
-      pk,
-      bytes(s.signature),
-      bytes(s.payload),
-    );
-    const c = JSON.parse(atob(s.payload));
-    return valid &&
-      s.algorithm === "Ed25519" &&
-      c.version === 1 &&
-      c.workspace_id === d.tenant_id &&
-      c.request_id === d.request_id &&
-      c.ledger_hash === d.ledger_hash &&
-      c.decision === d.decision &&
-      c.policy === d.policy
-      ? "Valid"
-      : "Failed";
-  } catch (e) {
-    return e instanceof DOMException && e.name === "NotSupportedError"
-      ? "Unavailable"
-      : "Failed";
-  }
+const unavailable: Result = {
+  signature: "Unavailable",
+  payload: "Unavailable",
+};
+function check(value: string) {
+  return (
+    <State
+      value={value}
+      tone={
+        ["Valid", "verified", "Present"].includes(value)
+          ? "ALLOW"
+          : value.toLowerCase() === "failed"
+            ? "BLOCK"
+            : ""
+      }
+    />
+  );
 }
 export function ReceiptView({ event }: { event: Detail["request"] }) {
   const { ws, root } = useSpace(),
@@ -52,14 +34,14 @@ export function ReceiptView({ event }: { event: Detail["request"] }) {
       ws.id,
     ),
     r = q.data;
-  const [signature, S] = useState("Checking…"),
+  const [result, S] = useState<Result>(waiting),
     [key, K] = useState("");
   useEffect(() => {
     let active = true;
-    S("Checking…");
+    S(waiting);
     K("");
     if (!r?.signed_receipt) {
-      S("Unavailable");
+      S(unavailable);
       return;
     }
     api<{ public_key: string }>("/api/receipt-public-key")
@@ -71,7 +53,7 @@ export function ReceiptView({ event }: { event: Detail["request"] }) {
         }
       })
       .catch(() => {
-        if (active) S("Unavailable");
+        if (active) S(unavailable);
       });
     return () => {
       active = false;
@@ -84,15 +66,27 @@ export function ReceiptView({ event }: { event: Detail["request"] }) {
         <Wait {...q} />
       ) : (
         <>
-          <p>
-            Ledger record · {r.persisted ? "Present" : "Unavailable"}
-            <br />
-            Chain through request · {r.chain}
-            <br />
-            Signed receipt · {r.signed_receipt ? "Issued" : "Unavailable"}
-            <br />
-            Ed25519 signature · <strong>{signature}</strong>
+          <Facts
+            rows={[
+              ["Ledger record", check(r.persisted ? "Present" : "Unavailable")],
+              ["Chain through request", check(r.chain)],
+              ["Signed receipt", r.signed_receipt ? "Issued" : "Unavailable"],
+              ["Ed25519 signature", check(result.signature)],
+              ["Signed claims match event", check(result.payload)],
+            ]}
+          />
+          <p className="notice">
+            Checks use this deployment’s public key. Compare the fingerprint
+            with an independently trusted key before relying on the signer. A
+            valid receipt cannot establish factual correctness.
           </p>
+          <h3>Signing key · SHA-256</h3>
+          <code>{result.fingerprint || "Unavailable"}</code>
+          <h3>Policy fingerprint</h3>
+          <code>
+            {event.action?.governance?.policy_version || "Unavailable"}
+          </code>
+          <h3>Ledger hash</h3>
           <code>{event.ledger_hash}</code>
           {a.feedback}
           <button
@@ -133,7 +127,11 @@ export function ReceiptView({ event }: { event: Detail["request"] }) {
             </a>
           </div>
           <details>
-            <summary>Verify independently</summary>
+            <summary>Public key and verification instructions</summary>
+            <p>
+              The chain check covers at most 10,000 rows through this request.
+              Longer prefixes report unavailable.
+            </p>
             <p>Signing public key (base64)</p>
             <code>{key || "Unavailable"}</code>
             <p>
