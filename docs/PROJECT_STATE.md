@@ -1,3 +1,9 @@
+# Phase 4 · Preview recovery in progress · 12 December 2026
+
+The cd7851f Preview lacked an explicit branch database URL. Vercel logged a startup RuntimeError. The isolated database now has a dedicated runtime role, cp_console_preview. It can insert and select audit events without permission to update or delete them. The branch-specific Sensitive Preview URL targets controlplane_customer_console on br-noisy-waterfall-b8nak97d. Reuse the existing schema. No production or Phase 3 bindings changed.
+
+Unconfigured Previews now return a static 503 before startup, regardless of demo mode. Customer error messages suppress backend details and offer retry. The judgment transaction locks the workspace before reading prior votes because the audit table is append-only for the runtime role. Keep hosted acceptance pending until the actual immutable deployment, signing identity, session and review checks are confirmed. Scope transfer requires explicit approval and restoration on failure as well as success. Keep Phase 5 paused.
+
 # Phase 4 · Unified customer console · 12 December 2026
 
 [Draft PR #7](https://github.com/VEDAVIKASD/ControlPLANE/pull/7) on feature/customer-console stacks on #6 at 28e2e09743deba63b5f2bb3306614de26bc22cf3. Tested application tree published at b60f6ab9da58ea2a461f94ab761a4cc6e32e94d0. [Architecture, parity, roles, evidence and owner configuration](CUSTOMER_CONSOLE.md) · [Regression report](QA_REPORT.md).

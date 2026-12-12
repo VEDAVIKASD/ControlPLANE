@@ -51,6 +51,23 @@ export async function api<T = void>(
       "/login?expired=1&next=" +
         encodeURIComponent(location.pathname + location.search),
     );
+  // Never relay backend tracebacks, connection details or hosting errors.
+  if (res.status >= 500 && !generation) {
+    if (res.status === 503 && data?.code === "preview_database_unconfigured")
+      throw Error(
+        "This Preview needs a database connection. Contact your administrator to finish setup.",
+      );
+    if (
+      res.status === 503 &&
+      data?.detail === "Developer platform is unavailable."
+    )
+      throw Error(
+        "Account access is disabled for this deployment. Contact your administrator.",
+      );
+    throw Error(
+      "The workspace service is temporarily unavailable. Check your connection and try again. If this continues, contact your administrator.",
+    );
+  }
   if (!res.ok || data === null)
     throw Error(
       typeof data?.detail === "string" && res.status < 500

@@ -152,10 +152,10 @@ class Judgment(BaseModel):
 @router.post("/judgments/{rid}")
 async def judge(tenant: str, rid: str, body: Judgment, session: Session, account: User):
     await membership(session, account, tenant, MANAGERS, lock=True)
-    # PostgreSQL serializes reviewers of this request until ledger commit.
-    row = await session.scalar(
-        decisions(tenant).where(AuditEvent.request_id == rid).with_for_update()
-    )
+    # Serialize different reviewers before reading prior votes. Lock the
+    # workspace because the runtime role has no UPDATE privilege on audit rows.
+    await session.get(Workspace, tenant, with_for_update=True)
+    row = await session.scalar(decisions(tenant).where(AuditEvent.request_id == rid))
     if not row:
         raise HTTPException(404, "Request not found.")
     if row.decision != "ESCALATE":

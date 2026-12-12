@@ -46,9 +46,16 @@ export function Wait({
   reload: () => void;
 }) {
   return error ? (
-    <div role="alert">
-      {error} <button onClick={reload}>Retry</button>
-    </div>
+    <section role="alert" className="box access-error">
+      <h2>Unable to load workspace</h2>
+      <p>{error}</p>
+      <div className="row">
+        <button className="primary" onClick={reload}>
+          Retry
+        </button>
+        <a href="/">Return to ControlPlane</a>
+      </div>
+    </section>
   ) : (
     <div role="status" className="skel">
       Loading…

@@ -401,3 +401,15 @@
   justify-content: flex-start;
   gap: 12px;
 }
+
+.cp .access-error {
+  width: min(450px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 24px;
+  border-color: var(--line);
+  color: var(--ink);
+}
+.cp > .access-error {
+  position: relative;
+  top: 18vh;
+}

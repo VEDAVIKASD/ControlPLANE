@@ -1,3 +1,11 @@
+# Phase 4 · Hosted recovery preflight · 12 December 2026
+
+Local rerun passed 244 Python tests with one Starlette warning, both Node receipt tests, Next type checking and production build, changed Python Ruff checks and the Chromium fixture suite including error sanitization and retry.
+
+Vercel runtime logs for dpl_BaXbn2WT4HGWdqCg7X2jcNskdr2u on cd7851fc162cece8f41acecf038d1b429f534955 showed `RuntimeError: Hosted services require an explicit PostgreSQL database URL.` FastAPI initialization failed before /api/platform/me could check a session. The generic error shown by /console was the client handling that failure. The existing fallback was incorrectly conditional on the demo fixture flag.
+
+Neon returned current_database() = controlplane_customer_console with zero accounts and events at preflight. Confirmed the new runtime role has audit insert and sequence usage, with no audit update or delete. The branch now has the explicit Sensitive database binding, platform enabled, shared inference disabled, demo fixture enabled and Google Gemini Flash-Lite selected. No provider request is needed. The updated browser test deliberately injects both an unstructured 500 and a sanitized configuration 503, checks that an unsafe fixture detail never renders, then retries into sign-in. No private key material belongs in the evidence.
+
 # Phase 4 · Customer console · 12 December 2026
 
 Application b60f6ab9da58ea2a461f94ab761a4cc6e32e94d0 on [draft #7](https://github.com/VEDAVIKASD/ControlPLANE/pull/7). Local commit 4a37a61 and GitHub application share tree 1b644b7be92fd28fd68482ab392b31b0939dfe47. [Screenshots, reproduction and limits](CUSTOMER_CONSOLE.md).

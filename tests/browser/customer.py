@@ -83,6 +83,22 @@ with TemporaryDirectory() as tmp, sync_playwright() as browser:
         def shot(name):
             p.screenshot(path=str(out / (name + ".png")), full_page=True)
 
+        for status, code, expected in [
+            (500, "unexpected", "temporarily unavailable"),
+            (503, "preview_database_unconfigured", "needs a database connection"),
+        ]:
+            p.route(
+                "**/api/platform/me",
+                lambda r, *, status=status, code=code: r.fulfill(
+                    status=status, json={"detail": "unsafe-fixture", "code": code}
+                ),
+            )
+            go("/console")
+            p.get_by_role("alert").get_by_text(expected, exact=False).wait_for()
+            assert "unsafe-fixture" not in p.locator("body").inner_text()
+            p.unroute("**/api/platform/me")
+            btn("Retry").click()
+            p.wait_for_url("**/login?**")
         go("/developer")
         p.wait_for_url("**/login?**")
         p.get_by_label("Work email").fill("owner@example.test")
