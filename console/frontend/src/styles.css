@@ -587,3 +587,11 @@ button:disabled {
   header { align-items: flex-start; gap: 16px; flex-direction: column; }
   header > div:last-child { width: 100%; justify-content: flex-start !important; }
 }
+.drawer { overflow-wrap: anywhere; } .drawer pre { white-space: pre-wrap; }
+@media (max-width: 960px) {
+  .cards, .charts-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+  .panel { overflow-x: auto; }
+  #root { padding: 20px 12px; overflow-wrap: anywhere; }
+  header { flex-wrap: wrap; gap: 12px; }
+  header > div, header select, .status-badge { max-width: 100%; white-space: normal; }
+}

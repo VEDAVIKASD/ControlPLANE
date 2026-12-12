@@ -1,3 +1,11 @@
+# Phase 3A · 12 December 2026
+
+Review branch `feature/governance-intelligence` starts from the accepted PR #4 head `be7b520f0499d1560385345dd346f2f35fe9f1e4`. Existing PRs remain separate. [Source audit and architecture](GOVERNANCE_INTELLIGENCE.md) · [QA and benchmark](QA_REPORT.md).
+
+The opt-in gateway now records input risk, evidence-linked claim assessments and evaluator failures in the existing request commitment. The console, developer receipt and Gateway Demo read versioned findings. The public Preview offers eight recorded simulations. Its backend stays closed until authorized branch-only configuration is available. The isolated Neon database controlplane_governance has the existing ledger and developer schema. No historical migration or production action was performed.
+
+Keep external evaluation off until customer data handling, provider eligibility and identities are authorized. The obsolete Phase 2 QA workspace has no active keys or invitations. Its single test member was reduced to viewer to prevent reissuance. Retire the old deployment through the owner before wider rollout. Stop for independent review.
+
 # Developer Alpha checkpoint · 11 December 2026
 
 PR #4 on feature/developer-platform is the active Phase 2 preview. Browser onboarding produced a real governed Gemini response and an independently verified Ed25519 receipt. The hosted request ID, tenant-isolation checks, signing public key and release limitations are recorded in [DEVELOPER_ALPHA.md](DEVELOPER_ALPHA.md).

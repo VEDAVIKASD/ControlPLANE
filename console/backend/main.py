@@ -47,6 +47,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from bench.metrics.metrics import percentile
 from fastapi.responses import JSONResponse
 
+from gateway.preview import unbound_preview
 from gateway.access import hosted, principal
 from console.backend.platform import router as platform_router
 from console.backend.workspace_scope import console_scope
@@ -756,4 +757,4 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
     return app
 
 
-app = create_app()
+app = unbound_preview("console-api") or create_app()

@@ -38,10 +38,10 @@ export function ConsoleSection() {
   return (
     <Section id="console" index={3}>
       <div>
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-14">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-14">
           <div className="pointer-events-auto">
             <Reveal>
-              <SectionLabel index="04">Live Console</SectionLabel>
+              <SectionLabel index="04">Governance Console</SectionLabel>
             </Reveal>
 
             <Reveal delay={0.08}>
@@ -107,7 +107,7 @@ export function ConsoleSection() {
               <GlassCard className="p-5 sm:p-6">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-white/45">
-                    Risk appetite sweep
+                    Historical benchmark · Risk appetite sweep
                   </p>
                   <div className="flex items-center gap-4 font-mono text-[10px]">
                     <span className="flex items-center gap-1.5 text-white/50">
@@ -232,7 +232,7 @@ export function ConsoleSection() {
                     Run the governance console
                   </span>
                   <span className="mt-1 block font-mono text-[10px] text-white/40">
-                    console/backend + console/frontend — real ledger, no demo data
+                    Inspect authorized events, scrutiny and receipt status
                   </span>
                 </span>
                 <ArrowUpRight

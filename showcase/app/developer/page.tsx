@@ -1,4 +1,5 @@
 "use client";
+import { Governance, type Report } from "@/components/Governance";
 
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from "react";
 
@@ -8,7 +9,7 @@ type ApiKey = {id: string; name: string; scope: string; revoked: boolean};
 type Member = {id: string; email: string; role: string};
 type Event = {request_id: string; decision: string; error?: string; created_at: string};
 type Receipt = {request_id: string; chain: string; persisted: boolean; signed_receipt?: {algorithm: string}};
-type Detail = {request: Event & {action?: {provider?: string; model_used?: string; usage?: Record<string, number | null>}}};
+type Detail = {request: Event & {action?: {governance?: Report; provider_ms?: number; provider?: string; model_used?: string; usage?: Record<string, number | null>}}};
 
 const input = "min-w-0 max-w-full rounded-lg border border-white/25 bg-slate-950 px-3 py-2 text-white";
 const button = "rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-3 py-2 text-cyan-100 hover:bg-cyan-400/20 disabled:opacity-50";
@@ -239,7 +240,7 @@ export default function DeveloperPage() {
                     "Content-Type": "application/json",
                     "X-ControlPlane-Tenant": selected,
                   },
-                  body: JSON.stringify({messages: [{role: "user", content: "Explain what an AI governance gateway does in two sentences."}], max_tokens: 256}),
+                  body: JSON.stringify({messages: [{role: "user", content: String(data.get("prompt"))}], max_tokens: 256}),
                 });
                 const result = await response.json().catch(() => null);
                 if (!response.ok) throw Error(result?.detail || `Inference failed (HTTP ${response.status}).`);
@@ -249,10 +250,11 @@ export default function DeveloperPage() {
                 if (result?.controlplane?.request_id) await audit(result.controlplane.request_id);
               });
             }}>
+              <label className="grid min-w-0 gap-1">Prompt<textarea className={input} name="prompt" required maxLength={4000} defaultValue="Explain what an AI governance gateway does in two sentences."/></label>
               <label className="grid min-w-0 max-w-full grid-cols-1 gap-1">Inference key<input name="example-key" type="password" autoComplete="off" className={input} required /></label>
               <button className={button} disabled={busy}>Send example request</button>
             </form>
-            {sampleAnswer && <p className="whitespace-pre-wrap rounded-lg bg-slate-950 p-3" role="status">{sampleAnswer}</p>}
+            {sampleAnswer && <p className="break-words whitespace-pre-wrap rounded-lg bg-slate-950 p-3" role="status">{sampleAnswer}</p>}
           </Panel>}
           {manager && <Panel title="Members">
             <form className="flex flex-wrap items-end gap-3" onSubmit={event => submit(event, async data => {
@@ -284,6 +286,8 @@ export default function DeveloperPage() {
             {detail && receipt && <section className="space-y-1 border-t border-slate-700 pt-3">
               <h3 className="font-semibold">Audit receipt</h3><p className="break-all">{receipt.request_id}</p>
               <p>{receipt.signed_receipt && `${receipt.signed_receipt.algorithm} signed · `}{receipt.persisted ? "Persisted" : "Persistence unavailable"} · {receipt.chain === "verified" ? "Chain verified" : `Chain verification ${receipt.chain}`}</p>
+              <p>{detail.request.decision} · Inference {detail.request.action?.provider_ms ?? "unknown"} ms</p>
+              <Governance report={detail.request.action?.governance}/>
               <p>{detail.request.action?.provider} · {detail.request.action?.model_used}</p>
               {detail.request.error && <p>{detail.request.error}</p>}
               {detail.request.action?.usage && <p>Provider tokens · {detail.request.action.usage.total_tokens ?? "Unavailable"}</p>}

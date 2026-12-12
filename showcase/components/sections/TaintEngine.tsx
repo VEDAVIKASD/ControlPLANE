@@ -72,7 +72,7 @@ const DEFENCES = [
 export function TaintEngine() {
   return (
     <Section id="taint" index={2}>
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14">
         <div className="pointer-events-auto">
           <Reveal>
             <SectionLabel index="03">Taint Engine</SectionLabel>
@@ -99,7 +99,7 @@ export function TaintEngine() {
             {TRACE.map((step, index) => (
               <Reveal key={step.turn} delay={0.18 + index * 0.07}>
                 <GlassCard className="p-4 sm:p-5">
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-white/10 bg-white/[0.04] font-mono text-[10px] text-white/55">
                       {index + 1}
                     </span>
