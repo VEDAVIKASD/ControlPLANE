@@ -1,16 +1,20 @@
 # Phase 3A · 12 December 2026
 
-## Workspace credential recovery · draft PR #5
+## Phase 3A hosted acceptance · draft PR #5
 
-Private provisioning and single-use activation shipped on the branch at `62661eecf9f0680d6efbf556a725a094a51219b4` after `442426d`. This checkpoint supersedes the initial closed-preview notes below. The developer console now accepts dotted Gemini authorization keys through the existing manager-only encrypted credential endpoint. Saving the credential verifies storage locally. Google authentication still requires a subsequent authorized provider call.
+**Budget exhausted. Six of six external calls consumed.** The owner confirmed credential storage after the fix on `29b097eb56a48ef69df6a21b96e1f400ddea772d`. The [tested Preview](https://controlplane-qttavrwma-tle-error.vercel.app/developer) completed two workspace-owned Gemini Flash-Lite generations and four required semantic assessments. A synthetic sensitive input was blocked locally. A supported refund paraphrase passed. A conflicting refund claim was withheld and escalated. The release stays in review. See [QA_REPORT.md](QA_REPORT.md#hosted-acceptance-on-29b097e) for request IDs, exact metrics and verification results.
 
-Use the latest READY deployment for `feature/governance-intelligence` on [PR #5](https://github.com/VEDAVIKASD/ControlPLANE/pull/5). Confirm its SHA at /healthz. The existing owner should sign in on /developer, choose Governance Owner, save the existing workspace key and confirm the configured status after refresh. Keep private onboarding, simulated public demonstrations and workspace-only access in place.
+The isolated Neon database `controlplane_governance` on `br-autumn-shadow-b846y04h` matched all three events. Independent Ed25519 verification and hosted Governance South isolation checks passed. Three owner-approved test grants were revoked and each then returned 401. The owner account and saved credential remain in place.
 
-Wait for owner confirmation before live calls. Phase 3A has a cumulative six-call ceiling including evaluator attempts and inference separately. The isolated `controlplane_governance` database on `br-autumn-shadow-b846y04h` recorded two synthetic requests, zero external inference and zero evaluator attempts at this checkpoint. Reconcile subsequent attempts and uncertain failures before spending any remaining budget. Verify required workspace evaluator binding, scoped evidence, contradiction, paraphrase and risky input, deterministic precedence and evaluator failure handling. Match separate usage and findings to Neon, verify Ed25519 independently and check a second workspace is denied. Preserve failures and stop on uncertain consumption. Keep the PR in draft.
+Both live input assessments saw benign prompts. Harmful semantic input classification was exercised with a fixture, and the hosted sensitive input was stopped before external evaluation. A positive live semantic input-risk test needs separately approved budget. Timeout and malformed-assessment holds were verified locally. Keep private provisioning, synthetic public demos and customer-owned credentials. No further provider calls, production changes or merge are authorized by this run.
+
+## Earlier Phase 3A implementation
+
+Private provisioning and single-use activation shipped at `62661eecf9f0680d6efbf556a725a094a51219b4` after `442426d`. The developer console accepts dotted Gemini authorization keys through the existing manager-only encrypted credential endpoint.
 
 Review branch `feature/governance-intelligence` starts from the accepted PR #4 head `be7b520f0499d1560385345dd346f2f35fe9f1e4`. Existing PRs remain separate. [Source audit and architecture](GOVERNANCE_INTELLIGENCE.md) · [QA and benchmark](QA_REPORT.md).
 
-The opt-in gateway now records input risk, evidence-linked claim assessments and evaluator failures in the existing request commitment. The console, developer receipt and Gateway Demo read versioned findings. The public Preview offers eight recorded simulations. Its backend stays closed until authorized branch-only configuration is available. The isolated Neon database controlplane_governance has the existing ledger and developer schema. No historical migration or production action was performed.
+The opt-in gateway now records input risk, evidence-linked claim assessments and evaluator failures in the existing request commitment. The console, developer receipt and Gateway Demo read versioned findings. The public Preview offers eight recorded simulations. Branch-scoped configuration enables the isolated Preview backend. The isolated Neon database controlplane_governance has the existing ledger and developer schema. No historical migration or production action was performed.
 
 Keep external evaluation off until customer data handling, provider eligibility and identities are authorized. The obsolete Phase 2 QA workspace has no active keys or invitations. Its single test member was reduced to viewer to prevent reissuance. Retire the old deployment through the owner before wider rollout. Stop for independent review.
 

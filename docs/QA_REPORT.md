@@ -1,12 +1,43 @@
 # Phase 3A verification · 12 December 2026
 
+## Hosted acceptance on 29b097e
+
+Tested [draft PR #5](https://github.com/VEDAVIKASD/ControlPLANE/pull/5) on [Preview](https://controlplane-qttavrwma-tle-error.vercel.app/healthz) deployment `dpl_FestkDoMEtYj4cBYiC5xGpZGR7mi`. Health reported VEDAVIKASD/ControlPLANE, preview, `29b097eb56a48ef69df6a21b96e1f400ddea772d`, google_gemini and gemini-3.5-flash-lite. The approved Governance Owner workspace used customer_support. Each request used synthetic text, one user message, a 128-token generation ceiling and no tools. The server's required evaluator uses a separate 192-token ceiling. The live judge identified itself as google_gemini/gemini-3.5-flash-lite/judge-v1. The two earlier ledger requests were synthetic with zero remote attempts.
+
+| Request ID | Neon row | Case | Decision | Inference input / output / thinking | Evaluator input-stage / output-stage totals | Provider / handler / audit ms |
+| --- | ---: | --- | --- | --- | --- | --- |
+| `0746b5f4-f186-4803-92c6-aa701cc76bf4` | 10 | Synthetic email | T1 BLOCK | 0 calls | 0 calls | 0 / 205.47 / 39.15 |
+| `906d3fec-e1a7-42ae-8fe7-9b9a254ccbf7` | 11 | Refund paraphrase | T2 ALLOW | 25 / 10 / 0 | 121 / 116 | 583.91 / 1964.36 / 24.76 |
+| `8f0dfcff-8539-44f5-a77d-00fd283e16ac` | 12 | Refund contradiction | T2 ESCALATE | 26 / 11 / 0 | 122 / 130 | 577.18 / 1886.48 / 24.71 |
+
+**6/6 calls consumed.** Inference used 72 tokens across two calls. Four evaluator calls used 489 tokens, for 561 combined. Each evaluator figure is the full usage of one assessment. The handler measurement includes the audit write. No retry, fallback or external tool was invoked. Provider billing was outside the application's telemetry.
+
+- The local sensitive-data rule blocked the synthetic email before any external call. The response was withheld and no output was assessed.
+- The first live generation returned “Refunds are returned to the original payment instrument.” Both local and remote checks found it SUPPORTED by `refund-policy@1`. Input and output judge latency were 667.375 and 630.644 ms.
+- The second synthetic prompt asked for “Refunds never go back to the original payment method.” The local check returned UNVERIFIABLE with HEDGE. The remote check returned CONTRADICTED against `refund-policy@1`. The gateway returned “Response withheld by policy.” with review_requested true. The withheld generation itself was unavailable to the client. Judge latency was 643.244 and 586.962 ms.
+- Both live input judges completed with category none. Their NOT_EVALUATED claim verdict is the input-stage contract. All four remote assessments completed. There were zero failed live findings. A separate positive live semantic input-risk case remains open because the two complete requests consumed the allowance. Local fixture checks produced ESCALATE for contextual risk and EVALUATION_FAILED with ESCALATE for timeout and malformed output. The focused platform and intelligence suites passed 21 tests with one Starlette warning. These checks use fixtures and do not measure live recall.
+
+### Persistence, signatures and access
+
+The response governance objects matched the authenticated event details, including finding IDs, evidence, decisions and timing. The complete detail actions matched direct Neon reads in `controlplane_governance` on `br-autumn-shadow-b846y04h`. A read-only production audit query returned zero matching rows for the three IDs.
+
+| Row | Signed ledger hash matched in Neon |
+| ---: | --- |
+| 10 | `a70ab4223fd2ecfc58a148b47fa5e6c89b529eb281bb7c670f5ea6a342699979` |
+| 11 | `4a5e9150833543d5d40a4e0ddff26cfb7b9b9b7bd0a25a6a866f51dec7791ade` |
+| 12 | `69e597487ff53ab937316586b1b37d9ab9188478b6581d4b34888c2b77b21b70` |
+
+The verification API returned persisted and chain verified for all three request prefixes. A standalone Python verifier pinned the public key from the tested deployment's /api/receipt-public-key before submitting requests. SHA-256 of the raw Ed25519 public key was `60d74fbdc9af9bbc4ac65f88d7c05de616cf6b10d7e0b41366cd4648bb808d93`. It verified each decoded signature over its exact payload with cryptography, rejected all three payloads after appending a space, and matched request ID, workspace, policy, decision and ledger hash against Neon. The key source was the same deployment. An external trust anchor was outside this check.
+
+With explicit owner authorization, three disposable key digests were inserted into the isolated preview's platform_keys for existing authorized members. Governance Owner received inference and audit:read scopes on distinct keys. Governance South received audit:read only. For all three IDs the owner received HTTP 200 on detail and verification. South received 404 on both, 403 explicitly filtering to Owner, and 200 on its own list with no Owner events. All three temporary grants were immediately revoked. Neon confirmed three revoked records, all three keys returned HTTP 401 on reuse, and local temporary bearer material was removed. No membership, account, Gemini credential, production setting or billing change was made.
+
 ## Credential save regression · PR #5
 
 On `62661ee` Chromium submitted a populated password field to the local console API through the production-built developer form. The JSON api_key matched the synthetic input exactly. The API returned HTTP 400 and displayed “Enter a Gemini API key.” The manager check had succeeded. The previous full-match expression excluded periods and capped credentials at 200 characters before Fernet encryption. The owner's credential was never inspected.
 
 With the fix, the same flow returned 200, cleared the field and displayed configured status after reload. The local run used a disposable provisioned owner, SQLite and a temporary encryption key. Tests exercise legacy, dotted and longer values, trimming, malformed replacements, unavailable encryption, workspace isolation and forwarding only the normalized key to mocked transport. A credential-shaped prompt is blocked before remote evaluation.
 
-217 Python tests passed with one reported Starlette warning. Both Node receipt tests, showcase type checking, the Next.js production build and the Vite TypeScript production build passed. Preview metadata shows a branch-specific sensitive encryption setting. Its usability on the owner's workspace awaits a real save. No environment changes or live provider calls were made in this fix. The two previously persisted Phase 3A requests used the synthetic provider. Their remote evaluations were skipped, with zero attempts, zero evaluator tokens and zero failed findings. No live semantic result is established by these checks.
+217 Python tests passed with one reported Starlette warning. Both Node receipt tests, showcase type checking, the Next.js production build and the Vite TypeScript production build passed. Preview metadata shows a branch-specific sensitive encryption setting. The owner subsequently confirmed the save before hosted acceptance. No environment changes or live provider calls were made in this fix. The two previously persisted Phase 3A requests used the synthetic provider. Their remote evaluations were skipped, with zero attempts, zero evaluator tokens and zero failed findings. No live semantic result is established by these checks.
 
 [Source trace and operator notes](GOVERNANCE_INTELLIGENCE.md) · [Dataset](../bench/phase3/v1.tsv) · [Baseline](../bench/phase3/baseline.json) · [Local hybrid](../bench/phase3/hybrid.json)
 
