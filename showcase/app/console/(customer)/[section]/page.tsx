@@ -1,4 +1,7 @@
 "use client";
+import { Keys, Integration } from "@/customer/credentials";
+import { Playground } from "@/customer/play";
+import { Reference } from "@/customer/reference";
 import { notFound, useParams } from "next/navigation";
 import { Explorer } from "@/customer/events";
 import { Policies } from "@/customer/policy";
@@ -14,6 +17,14 @@ export default function Page() {
       return <Policies />;
     case "usage":
       return <Summary usage />;
+    case "api-keys":
+      return <Keys />;
+    case "integrations":
+      return <Integration />;
+    case "playground":
+      return <Playground />;
+    case "api-reference":
+      return <Reference />;
     default:
       return notFound();
   }

@@ -72,7 +72,7 @@ export function Policies() {
               })}
             >
               <label>
-                Appetite (0 conservative to 1 tolerant)
+                Appetite (0 permissive to 1 strict)
                 <input
                   type="number"
                   name="risk"
