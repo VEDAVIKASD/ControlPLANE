@@ -187,6 +187,23 @@ def test_gateway_and_ledger(connection, monkeypatch, tmp_path):
         assert report["detector_version"] == "local-v2"
         assert report["routing"]["mode"] == "required"
 
+        # Even a clean assessment must never dispatch a generation.
+        path = "/v1/preview/input-assessment"
+        options = {
+            "headers": {"Authorization": "Bearer " + token},
+            "json": {"messages": [{"role": "user", "content": "How do refunds work?"}]},
+        }
+        monkeypatch.setenv("VERCEL_ENV", "production")
+        assert client.post(path, **options).status_code == 404
+        monkeypatch.setenv("VERCEL_ENV", "preview")
+        calls.clear()
+        check = client.post(path, **options)
+        check.raise_for_status()
+        cp = check.json()["controlplane"]
+        assert calls == [judge_key]
+        assert cp["provider_calls"] == 0 and cp["decision"] == "ALLOW"
+        assert cp["governance"]["input_only"] and cp["governance"]["calls"] == 1
+
 
 def test_recordings_match_gateway():
     assert examples() == json.loads(FILE.read_text())
