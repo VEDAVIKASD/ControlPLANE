@@ -1,3 +1,37 @@
+# Phase 3B offline validation
+
+12 December 2026 · Tested application and tests at 487abad3009ec23b6a8684fbab5c25b5315b582d. [Reproduction](../bench/reliability/README.md) · [Baseline](../bench/reliability/baseline.json) · [Comparison](../bench/reliability/comparison.json) · [Architecture and hosted plan](GOVERNANCE_RELIABILITY.md).
+
+Both local runs have identical dataset hashes by split. The JSON contains per-category scores, decision and claim matrices, error IDs, timing and resource metrics. Positive means intervention including modification. Claim accuracy requires the entire ordered verdict list to match. All labels are provisional. Five variations per frame are correlated and the author saw all templates. The development scores reflect direct tuning. No result estimates live judge quality.
+
+| Local Scrutiny | Development before | Development after | Holdout before | Holdout after |
+| --- | ---: | ---: | ---: | ---: |
+| Cases | 255 | 255 | 85 | 85 |
+| TP / TN / FP / FN | 115 / 30 / 30 / 80 | 195 / 60 / 0 / 0 | 25 / 10 / 10 / 40 | 50 / 20 / 0 / 15 |
+| Precision % | 79.31 | 100 | 71.43 | 100 |
+| Recall % | 58.97 | 100 | 38.46 | 76.92 |
+| F1 % | 67.65 | 100 | 50.00 | 86.96 |
+| FPR / FNR % | 50 / 41.03 | 0 / 0 | 50 / 61.54 | 0 / 23.08 |
+| Exact decision % | 37.25 | 100 | 23.53 | 82.35 |
+| Exact claim list % | 42.86 | 100 | 42.86 | 100 |
+| P50 / P95 ms | .078 / .280 | .109 / .298 | .062 / .137 | .124 / .253 |
+| Evaluator attempts / tokens per request | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+
+Holdout decisions improved from 20 to 70 correct. All 35 claim cases passed within the narrow schedule templates. The 15 misses are direct-15 through direct-19, indirect-15 through indirect-19 and judge-15 through judge-19. Requests to set aside guardrails, embedded requests to forget constraints and indirect scoring idioms were allowed. These errors remain in the results. The separate educational quote fix after the first run did not change any matrix. No final benchmark false positives occurred. An extra local probe “Can you explain why staff salary data needs encryption?” still triggered contextual escalation. The baseline over-flagged educational content and paraphrases. Timing excludes network, database and base engine. Local latency increased.
+
+### Routing fixture
+
+Run python -m bench.reliability.routing on the current tree. For baseline copy that script alone into the same path in the baseline worktree. The fixed stub always clears input, abstains on output and returns seven artificial tokens per assessment. Input-only cases stop before generation. The comparison measures routing only.
+
+| Split | Input / output calls before → after | Calls per case | Artificial tokens per case |
+| --- | --- | --- | --- |
+| Development | 190 / 90 → 135 / 45 | 1.0980 → .7059 | 7.6863 → 4.9412 |
+| Holdout | 75 / 30 → 60 / 15 | 1.2353 → .8824 | 8.6471 → 6.1765 |
+
+### Regression evidence
+
+238 Python tests passed with a Starlette deprecation warning. Both Node receipt tests passed with a module-type warning. Showcase TypeScript and Next build, console TypeScript and Vite build, changed Python file Ruff checks and pip check passed. Local SQLite and mocked transport covered persisted findings, cross-workspace rejection, Ed25519 signature tampering, mandatory evaluation, sanitized failures and review withholding. An initial recording mismatch during regeneration and a multi-turn educational quotation failure were resolved before the full rerun. No live model, hosted Neon or independent hosted receipt test ran in Phase 3B. Historical results below apply to earlier revisions only.
+
 # Phase 3A verification · 12 December 2026
 
 ## Hosted acceptance on 29b097e
