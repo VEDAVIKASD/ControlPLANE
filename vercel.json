@@ -72,13 +72,13 @@
     {
       "source": "/app",
       "destination": {
-        "service": "frontend"
+        "service": "showcase"
       }
     },
     {
       "source": "/app/(.*)",
       "destination": {
-        "service": "frontend"
+        "service": "showcase"
       }
     },
     {

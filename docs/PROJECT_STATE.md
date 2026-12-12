@@ -1,3 +1,19 @@
+# Phase 4 · Preview recovery in progress · 12 December 2026
+
+The cd7851f Preview lacked an explicit branch database URL. Vercel logged a startup RuntimeError. The isolated database now has a dedicated runtime role, cp_console_preview. It can insert and select audit events without permission to update or delete them. The branch-specific Sensitive Preview URL targets controlplane_customer_console on br-noisy-waterfall-b8nak97d. Reuse the existing schema. No production or Phase 3 bindings changed.
+
+Unconfigured Previews now return a static 503 before startup, regardless of demo mode. Customer error messages suppress backend details and offer retry. The judgment transaction locks the workspace before reading prior votes because the audit table is append-only for the runtime role. Keep hosted acceptance pending until the actual immutable deployment, signing identity, session and review checks are confirmed. Scope transfer requires explicit approval and restoration on failure as well as success. Keep Phase 5 paused.
+
+# Phase 4 · Unified customer console · 12 December 2026
+
+[Draft PR #7](https://github.com/VEDAVIKASD/ControlPLANE/pull/7) on feature/customer-console stacks on #6 at 28e2e09743deba63b5f2bb3306614de26bc22cf3. Tested application tree published at b60f6ab9da58ea2a461f94ab761a4cc6e32e94d0. [Architecture, parity, roles, evidence and owner configuration](CUSTOMER_CONSOLE.md) · [Regression report](QA_REPORT.md).
+
+Private activation replaces the historical public registration instructions in DEVELOPER_ALPHA.md. Start at /activate, retain the recovery code privately, then use /login and /console. The Next.js workspace shell reuses FastAPI sessions, scoped keys, governance and ledger verification. Staff operations remain separate.
+
+**Hosted acceptance deferred by owner.** [Application Preview](https://controlplane-mh11gj4z8-tle-error.vercel.app/console) built successfully. Backend preflight returned 500. The approved isolated Neon schema is installed, with no customer records. No Sensitive bindings were transferred. Keep the Phase 3B deployment pinned as historical evidence. Do not use its database or temporary grant procedure for this branch.
+
+No live calls authorized. Retain 15 synthetic holdout misses, independent labeling, durable Preview key access, external receipt trust and production security and scale validation on the backlog. No production or merge approval.
+
 # Phase 3B hosted review · 12 December 2026
 
 [Draft PR #6](https://github.com/VEDAVIKASD/ControlPLANE/pull/6) · [Tested immutable Preview](https://controlplane-2nhdkzi4j-tle-error.vercel.app/developer) · [Evidence and exact configuration](QA_REPORT.md#hosted-results-on-b7632ff). Health verified b7632ffed1662baed3ab8204586d6cba27bc5eb1. The new authenticated Preview assessment route suppresses inference unconditionally. Live disclosure risk was blocked, a supported paraphrase passed and a contradiction was withheld for review. All 7 authorized calls consumed (5 judge, 2 generation). No further calls authorized.
