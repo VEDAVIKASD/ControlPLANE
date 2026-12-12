@@ -1,5 +1,7 @@
 # Phase 4 · Hosted recovery preflight · 12 December 2026
 
+On 9d1c0a5, /healthz returned 200 and anonymous /api/platform/me returned 401, but /api/receipt-public-key returned 500 before the signing override. Invalid signing configuration now produces a sanitized 503 and cannot issue signatures. Full local regression including malformed signing configuration passed 246 Python tests and both Node tests.
+
 Local rerun passed 244 Python tests with one Starlette warning, both Node receipt tests, Next type checking and production build, changed Python Ruff checks and the Chromium fixture suite including error sanitization and retry.
 
 Vercel runtime logs for dpl_BaXbn2WT4HGWdqCg7X2jcNskdr2u on cd7851fc162cece8f41acecf038d1b429f534955 showed `RuntimeError: Hosted services require an explicit PostgreSQL database URL.` FastAPI initialization failed before /api/platform/me could check a session. The generic error shown by /console was the client handling that failure. The existing fallback was incorrectly conditional on the demo fixture flag.

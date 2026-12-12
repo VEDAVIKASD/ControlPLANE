@@ -31,3 +31,17 @@ def test_explicit_preview_connection(monkeypatch):
         "CONTROLPLANE_DATABASE_URL", "postgresql://localhost:5432/test?sslmode=require"
     )
     assert unbound_preview("console-api") is None
+
+
+@pytest.mark.parametrize("invalid", ["bad-format!", "YWJj"])
+def test_invalid_signing_configuration_is_unavailable(monkeypatch, tmp_path, invalid):
+    from console.backend.main import create_app
+    from ledger.receipt import sign_receipt
+    from tests.integration.test_gateway_roundtrip import _sqlite_engine
+
+    monkeypatch.setenv("CONTROLPLANE_RECEIPT_SIGNING_KEY", invalid)
+    with TestClient(create_app(engine=_sqlite_engine(tmp_path / "test.db"))) as client:
+        response = client.get("/api/receipt-public-key")
+        assert response.status_code == 503
+        assert response.json() == {"detail": "Receipt signing unavailable."}
+    assert sign_receipt(None) is None
