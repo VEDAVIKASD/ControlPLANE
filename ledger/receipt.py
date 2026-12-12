@@ -16,3 +16,12 @@ def sign_receipt(event):
     payload = json.dumps(claims, separators=(",", ":"), sort_keys=True).encode()
     return {"algorithm": "Ed25519", "payload": base64.b64encode(payload).decode(),
             "signature": base64.b64encode(key.sign(payload)).decode()}
+
+
+def verification_key():
+    """Only the public half of the configured key, for out-of-band pinning."""
+    encoded = os.getenv("CONTROLPLANE_RECEIPT_SIGNING_KEY")
+    if not encoded:
+        return None
+    key = Ed25519PrivateKey.from_private_bytes(base64.b64decode(encoded, validate=True))
+    return base64.b64encode(key.public_key().public_bytes_raw()).decode()

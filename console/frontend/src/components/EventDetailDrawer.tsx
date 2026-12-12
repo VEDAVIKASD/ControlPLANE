@@ -1,3 +1,4 @@
+import { Governance, type Report } from "./Governance";
 import { useState, useEffect } from "react";
 import { api } from "../api";
 import type { EventDetail, Review } from "../types";
@@ -60,7 +61,7 @@ export function EventDetailDrawer({
   useEffect(() => {
     let active = true;
     if (id) api.verify(id)
-      .then(result => { if (active) setProof({ id, chain: result.chain }); })
+      .then(result => { if (active) setProof({ id, chain: result.chain + (result.signed_receipt ? " · Ed25519 receipt issued" : "") }); })
       .catch(() => { if (active) setProof({ id, chain: "unavailable" }); });
     return () => { active = false; };
   }, [id]);
@@ -77,8 +78,10 @@ export function EventDetailDrawer({
         {detail.request.error && <div className="error-banner">{detail.request.error}</div>}
 
         <p role="status">Audit chain · {proof.id === id ? proof.chain : "checking"}</p>
+        <p>Inference · {String(detail.request.action?.provider_ms ?? "unknown")} ms · {String((detail.request.action?.usage as {total_tokens?: number})?.total_tokens ?? "unknown")} tokens</p>
+        <Governance report={detail.request.action?.governance as Report | undefined}/>
         <h4>Claims ({detail.claims.length})</h4>
-        {detail.claims.length === 0 && <div className="empty">No claims extracted (Tier 0 only).</div>}
+        {detail.claims.length === 0 && <div className="empty">No legacy claim rows recorded.</div>}
         {detail.claims.map((c) => (
           <div className="claim-card" key={c.claim_id}>
             <div>

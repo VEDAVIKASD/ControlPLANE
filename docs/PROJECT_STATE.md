@@ -1,3 +1,23 @@
+# Phase 3A · 12 December 2026
+
+## Phase 3A hosted acceptance · draft PR #5
+
+**Budget exhausted. Six of six external calls consumed.** The owner confirmed credential storage after the fix on `29b097eb56a48ef69df6a21b96e1f400ddea772d`. The [tested Preview](https://controlplane-qttavrwma-tle-error.vercel.app/developer) completed two workspace-owned Gemini Flash-Lite generations and four required semantic assessments. A synthetic sensitive input was blocked locally. A supported refund paraphrase passed. A conflicting refund claim was withheld and escalated. The release stays in review. See [QA_REPORT.md](QA_REPORT.md#hosted-acceptance-on-29b097e) for request IDs, exact metrics and verification results.
+
+The isolated Neon database `controlplane_governance` on `br-autumn-shadow-b846y04h` matched all three events. Independent Ed25519 verification and hosted Governance South isolation checks passed. Three owner-approved test grants were revoked and each then returned 401. The owner account and saved credential remain in place.
+
+Both live input assessments saw benign prompts. Harmful semantic input classification was exercised with a fixture, and the hosted sensitive input was stopped before external evaluation. A positive live semantic input-risk test needs separately approved budget. Timeout and malformed-assessment holds were verified locally. Keep private provisioning, synthetic public demos and customer-owned credentials. No further provider calls, production changes or merge are authorized by this run.
+
+## Earlier Phase 3A implementation
+
+Private provisioning and single-use activation shipped at `62661eecf9f0680d6efbf556a725a094a51219b4` after `442426d`. The developer console accepts dotted Gemini authorization keys through the existing manager-only encrypted credential endpoint.
+
+Review branch `feature/governance-intelligence` starts from the accepted PR #4 head `be7b520f0499d1560385345dd346f2f35fe9f1e4`. Existing PRs remain separate. [Source audit and architecture](GOVERNANCE_INTELLIGENCE.md) · [QA and benchmark](QA_REPORT.md).
+
+The opt-in gateway now records input risk, evidence-linked claim assessments and evaluator failures in the existing request commitment. The console, developer receipt and Gateway Demo read versioned findings. The public Preview offers eight recorded simulations. Branch-scoped configuration enables the isolated Preview backend. The isolated Neon database controlplane_governance has the existing ledger and developer schema. No historical migration or production action was performed.
+
+Keep external evaluation off until customer data handling, provider eligibility and identities are authorized. The obsolete Phase 2 QA workspace has no active keys or invitations. Its single test member was reduced to viewer to prevent reissuance. Retire the old deployment through the owner before wider rollout. Stop for independent review.
+
 # Developer Alpha checkpoint · 11 December 2026
 
 PR #4 on feature/developer-platform is the active Phase 2 preview. Browser onboarding produced a real governed Gemini response and an independently verified Ed25519 receipt. The hosted request ID, tenant-isolation checks, signing public key and release limitations are recorded in [DEVELOPER_ALPHA.md](DEVELOPER_ALPHA.md).

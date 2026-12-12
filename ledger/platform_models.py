@@ -69,3 +69,11 @@ class LoginBucket(Base):
     digest: Mapped[str] = mapped_column(String(64), primary_key=True)
     window: Mapped[int]
     attempts: Mapped[int]
+
+
+class Activation(Base):
+    __tablename__ = "platform_activations"
+    account_id: Mapped[str] = mapped_column(ForeignKey("platform_accounts.id"), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("platform_workspaces.id"), unique=True)
+    digest: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[int]

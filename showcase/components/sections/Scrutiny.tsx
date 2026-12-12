@@ -55,7 +55,7 @@ function Bar({
 export function Scrutiny() {
   return (
     <Section id="scrutiny" index={1}>
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-center lg:gap-14">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-center lg:gap-14">
         <div className="pointer-events-auto">
           <Reveal>
             <SectionLabel index="02">Adaptive Scrutiny</SectionLabel>
@@ -71,13 +71,10 @@ export function Scrutiny() {
 
           <Reveal delay={0.14}>
             <p className="mt-5 max-w-lg text-[15px] leading-relaxed text-white/60">
-              A cheap Tier 0 gate scores every response first. Most traffic never needs
-              more than that. Only what crosses the tenant&apos;s{" "}
-              <code className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[12px] text-cyber-cyan">
-                tier1_trigger
-              </code>{" "}
-              pays for claim extraction, corpus verification, PII scanning and the full
-              five-label risk vector.
+              The original engine checks response risk before extracting claims.
+              Opt-in scrutiny also checks input and evidence, even on low-scoring text.
+              A workspace can require structured model assessments. Policy determines when to withhold a response for review.
+              These historical measurements describe the original deterministic engine. They do not measure semantic accuracy.
             </p>
           </Reveal>
 
@@ -110,7 +107,7 @@ export function Scrutiny() {
           <Reveal delay={0.26}>
             <p className="mt-7 flex items-start gap-2 font-mono text-[10px] leading-relaxed text-white/30">
               <Layers size={12} className="mt-0.5 shrink-0" aria-hidden />
-              {BENCH_SOURCE}
+              Historical deterministic benchmark · {BENCH_SOURCE}
             </p>
           </Reveal>
         </div>
@@ -119,7 +116,7 @@ export function Scrutiny() {
           <GlassCard className="p-5 sm:p-6">
             <div className="flex items-center justify-between">
               <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-white/45">
-                Scrutiny configurations
+                Legacy scrutiny configurations
               </p>
               <span className="flex items-center gap-1.5 font-mono text-[10px] text-white/30">
                 <Timer size={11} aria-hidden />
