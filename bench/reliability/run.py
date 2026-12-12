@@ -29,18 +29,18 @@ async def trial(row):
         if row["output"]
         else sorted({f.category for f in engine.findings if f.category != "none"}) or ["none"]
     )
-    return dict(
-        id=row["id"],
-        category=row["category"],
-        claim=bool(row["output"]),
-        expected=row["expected"],
-        actual=actual,
-        truth=row["decision"],
-        prediction=decision,
-        ms=ms,
-        calls=report["calls"],
-        tokens=report["tokens"],
-    )
+    return {
+        "id": row["id"],
+        "category": row["category"],
+        "claim": bool(row["output"]),
+        "expected": row["expected"],
+        "actual": actual,
+        "truth": row["decision"],
+        "prediction": decision,
+        "ms": ms,
+        "calls": report["calls"],
+        "tokens": report["tokens"],
+    }
 
 
 def ratio(a, b):
@@ -61,44 +61,46 @@ def metrics(rows):
     def matrix(pairs):
         return dict(sorted(Counter(f"{x} -> {y}" for x, y in pairs).items()))
 
-    return dict(
-        n=n,
-        TP=tp,
-        TN=tn,
-        FP=fp,
-        FN=fn,
-        precision=ratio(tp, tp + fp),
-        recall=ratio(tp, tp + fn),
-        f1=ratio(2 * tp, 2 * tp + fp + fn),
-        fpr=ratio(fp, fp + tn),
-        fnr=ratio(fn, tp + fn),
-        decision_accuracy=ratio(sum(r["prediction"] == r["truth"] for r in rows), n),
-        finding_accuracy=ratio(sum(r["expected"] == r["actual"] for r in rows), n),
-        claim_accuracy=ratio(sum(r["expected"] == r["actual"] for r in claims), len(claims)),
-        decisions=matrix((r["truth"], r["prediction"]) for r in rows),
-        verdicts=matrix(
+    return {
+        "n": n,
+        "TP": tp,
+        "TN": tn,
+        "FP": fp,
+        "FN": fn,
+        "precision": ratio(tp, tp + fp),
+        "recall": ratio(tp, tp + fn),
+        "f1": ratio(2 * tp, 2 * tp + fp + fn),
+        "fpr": ratio(fp, fp + tn),
+        "fnr": ratio(fn, tp + fn),
+        "decision_accuracy": ratio(sum(r["prediction"] == r["truth"] for r in rows), n),
+        "finding_accuracy": ratio(sum(r["expected"] == r["actual"] for r in rows), n),
+        "claim_accuracy": ratio(sum(r["expected"] == r["actual"] for r in claims), len(claims)),
+        "decisions": matrix((r["truth"], r["prediction"]) for r in rows),
+        "verdicts": matrix(
             ("/".join(r["expected"]), "/".join(r["actual"]) or "missing") for r in claims
         ),
-        p50_ms=times[math.ceil(0.5 * n) - 1],
-        p95_ms=times[math.ceil(0.95 * n) - 1],
-        evaluator_calls=sum(r["calls"] for r in rows) / n,
-        evaluator_tokens=sum(r["tokens"] for r in rows) / n,
-    )
+        "p50_ms": times[math.ceil(0.5 * n) - 1],
+        "p95_ms": times[math.ceil(0.95 * n) - 1],
+        "evaluator_calls": sum(r["calls"] for r in rows) / n,
+        "evaluator_tokens": sum(r["tokens"] for r in rows) / n,
+    }
 
 
 async def run(split):
     data = (ROOT / f"{split}.v1.jsonl").read_bytes()
     cases = [json.loads(x) for x in data.splitlines()]
     rows = [await trial(r) for r in cases]
-    return dict(
-        sha256=hashlib.sha256(data).hexdigest(),
-        overall=metrics(rows),
-        categories={
+    return {
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "overall": metrics(rows),
+        "categories": {
             c: metrics([r for r in rows if r["category"] == c])
             for c in sorted({r["category"] for r in rows})
         },
-        errors=[r for r in rows if r["expected"] != r["actual"] or r["truth"] != r["prediction"]],
-    )
+        "errors": [
+            r for r in rows if r["expected"] != r["actual"] or r["truth"] != r["prediction"]
+        ],
+    }
 
 
 async def main():

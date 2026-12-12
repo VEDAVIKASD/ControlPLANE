@@ -28,6 +28,7 @@ The endpoint supports one non-streaming completion per request.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import re
 import time
@@ -329,6 +330,11 @@ async def _complete(request: Request, request_id: str):
 
     pre_start = time.perf_counter()
     if scrutiny:
+        policy_bytes = json.dumps(
+            [policy.model_dump(mode="json"), scrutiny.mode, scrutiny.limits.model_dump()],
+            sort_keys=True,
+        ).encode()
+        scrutiny.policy_version = hashlib.sha256(policy_bytes).hexdigest()
         scrutiny.unknown = policy.unverifiable_handling.value.upper()
         if missing_connection:
             scrutiny.judge = None
@@ -393,6 +399,7 @@ async def _complete(request: Request, request_id: str):
 
     if (
         error is None
+        and not scrutiny
         and policy.model_routing.enabled
         and routing_supported
         and first_model != policy.model_routing.escalation_model
@@ -465,6 +472,9 @@ async def _complete(request: Request, request_id: str):
                         )
                         continue
                     name = fn.get("name")
+                    if scrutiny and sensitive(name):
+                        scrutiny.add("output", "response", "tool_risk", "BLOCK", "sensitive tool name")
+                        continue
                     try:
                         arguments = json.loads(fn.get("arguments", "{}"))
                     except (TypeError, ValueError):

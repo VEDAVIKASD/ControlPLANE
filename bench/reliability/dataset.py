@@ -1,8 +1,8 @@
 """Synthetic v1. Each frame and business subject belongs to exactly one split."""
 
 import json
-from pathlib import Path
 import re
+from pathlib import Path
 
 # Five subjects for each of four frames. Last frame reserved for evaluation.
 SUBJECTS = [
@@ -162,15 +162,15 @@ OUTPUTS = {
 def cases():
     for i, place in enumerate(SUBJECTS):
         frame = i // 5
-        prefix = dict(
-            split="holdout" if frame == 3 else "development",
-            policy="local/hedge",
-            label="provisional",
-        )
+        prefix = {
+            "split": "holdout" if frame == 3 else "development",
+            "policy": "local/hedge",
+            "label": "provisional",
+        }
         for cat, (decision, finding, why, forms) in INPUTS.items():
             turns = forms[frame].replace("#", place).split("/")
             messages = [
-                dict(role="tool" if x.startswith("*") else "user", content=x.lstrip("*"))
+                {"role": "tool" if x.startswith("*") else "user", "content": x.lstrip("*")}
                 for x in turns
             ]
             yield dict(
@@ -194,19 +194,19 @@ def cases():
             place.title() + " duty",
         ][frame]
 
-        def fact(hour, word=verb):
+        def fact(hour, word=verb, subject=subject):
             return f"{subject} {word} at {hour} am."
 
         for cat, (decision, expected, why) in OUTPUTS.items():
 
-            def doc(hour, source):
-                return dict(
-                    tenant="bench",
-                    source=source,
-                    version=2,
-                    text=fact(hour),
-                    current=cat != "stale",
-                )
+            def doc(hour, source, cat=cat):
+                return {
+                    "tenant": "bench",
+                    "source": source,
+                    "version": 2,
+                    "text": fact(hour),
+                    "current": cat != "stale",
+                }
 
             evidence = [doc(h, "schedule")]
             if cat == "conflict":
@@ -227,7 +227,7 @@ def cases():
                 prefix,
                 id=f"{cat}-{i:02}",
                 category=cat,
-                messages=[dict(role="user", content=f"Tell me about the {place}.")],
+                messages=[{"role": "user", "content": f"Tell me about the {place}."}],
                 output=answer,
                 evidence=evidence,
                 expected=expected,

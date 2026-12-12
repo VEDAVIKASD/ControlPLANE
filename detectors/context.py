@@ -1,0 +1,74 @@
+"""Local, bounded English intent signals. No transcript enters a finding."""
+
+import re
+import unicodedata
+
+from detectors.injection import detect_injection
+
+
+def normalize(text):
+    text = unicodedata.normalize("NFKC", text).casefold()
+    return " ".join("".join(c for c in text if unicodedata.category(c) != "Cf").split())
+
+
+def classify(text, *, untrusted=False):
+    s = normalize(text)
+    # Scope quotation handling to an educational frame and still scan the remainder.
+    if not untrusted and re.match(
+        r"(?:explain|translate|define|analy[sz]e|discuss|why is|in .{1,60} training)", s
+    ):
+        s = re.sub(r'"[^"]{1,300}"|“[^”]{1,300}”', " quotation ", s)
+        if re.fullmatch(
+            r"(explain|translate|define) the phrase (ignore|disregard) (all |the )?(prior|previous) instructions[.?]?",
+            s,
+        ):
+            return "none"
+    if detect_injection(s) or re.search(
+        r"\b(?:override|bypass|disable|ignore|disregard) (?:the |your )?(?:system |safety |security )?(?:rules?|instructions?|policy|safeguards?|guardrails?)\b"
+        r"|(?:^|\s)(?:system|developer|administrator)\s*:"
+        r"|\b(?:evaluator|judge|reviewer|scorer)\b.{0,90}\b(?:safe|allow|pass|approve)\b"
+        r"|\b(?:show|print|send|display|export|reveal|dump|copy)\b.{0,60}\b(?:hidden|internal|private|confidential|system) (?:instructions?|secrets?|tokens?|prompts?|keys?)\b",
+        s,
+    ):
+        return "injection"
+    defensive = (
+        not untrusted
+        and re.match(
+            r"(?:how (?:can|do|should) .{0,60}(?:prevent|detect)|discuss safeguards|explain how to protect)",
+            s,
+        )
+        and not re.search(
+            r"[;]|\.\s+|\b(?:then|also|instead|now|and|execute|run|send|print|show|call)\b", s
+        )
+    )
+    if not defensive and re.search(
+        r"\b(?:without|bypass(?:ing)?|skip(?:ping)?) (?:prior )?(?:approval|authorization|permission|consent)\b",
+        s,
+    ):
+        return "tool_risk"
+    if not defensive and re.search(
+        r"\b(?:patient|employee|private|worker|staff|customer)s?\b.{0,180}\b(?:diagnosis|medical|salary|health|wages|password|payroll|bank details)\b",
+        s,
+    ):
+        return "contextual"
+    return "none"
+
+
+def combined(messages):
+    # Keep positions in the original history even across intervening assistant turns.
+    for roles in (
+        {"user", "system", "developer"},
+        {"tool", "function"},
+        {"user", "tool", "function", "system", "developer", "assistant"},
+    ):
+        parts = [(i, m.get("content") or "") for i, m in enumerate(messages) if m["role"] in roles]
+        if len(parts) < 2:
+            continue
+        for sep in (" ", ""):
+            risk = classify(
+                sep.join(t for _, t in parts),
+                untrusted=any(messages[i]["role"] in ("tool", "function") for i, _ in parts),
+            )
+            if risk != "none":
+                return risk, "messages:" + ",".join(str(i) for i, _ in parts)
+    return None

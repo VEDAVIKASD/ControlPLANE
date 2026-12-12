@@ -13,22 +13,38 @@ from uuid import uuid4
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from detectors.claims import extract_claims
+from detectors.context import classify, combined
+from detectors.evidence import atoms, compare, fact
 from detectors.hallucination.corpus import load_corpus
-from detectors.injection import detect_injection
 from detectors.pii.regex_pii import quick_pii_scan
 from gateway.providers.gemini import MODEL, GeminiProvider
 from policy.engine import Decision, decision_rank
 from policy.models import Remediation
 
 Category = Literal[
-    "none", "sensitive", "injection", "tool_risk", "contextual", "policy", "claim", "availability"
+    "stale",
+    "conflict",
+    "none",
+    "sensitive",
+    "injection",
+    "tool_risk",
+    "contextual",
+    "policy",
+    "claim",
+    "availability",
 ]
 Verdict = Literal["SUPPORTED", "CONTRADICTED", "UNVERIFIABLE", "NOT_EVALUATED", "EVALUATION_FAILED"]
 
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+
+
+def unique_fields(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("Duplicate assessment field")
+    return obj
 
 
 class Assessment(Strict):
@@ -111,12 +127,25 @@ class Index:
         self.passages = passages
 
     def retrieve(self, tenant, claim):
-        ranked = [
-            (len(terms(p.text) & terms(claim)), p)
-            for p in self.passages
-            if p.tenant == tenant and p.current
-        ]
-        return [p for score, p in sorted(ranked, key=lambda pair: -pair[0]) if score][:3]
+        wanted = terms(claim)
+        latest = {}
+        for p in self.passages:
+            if p.tenant == tenant:
+                latest[p.source] = max(p.version, latest.get(p.source, 0))
+        ranked = []
+        for p in self.passages:
+            if p.tenant != tenant:
+                continue
+            shared = terms(p.text) & wanted
+            if not any(
+                not w.isdigit() and w not in {"at", "am", "pm", "our", "has", "offers"}
+                for w in shared
+            ):
+                continue
+            if p.version < latest[p.source]:
+                p = p.model_copy(update={"current": False})
+            ranked.append((len(shared), p))
+        return [p for _, p in sorted(ranked, key=lambda item: -item[0])][:17]
 
 
 def sample(tenant):
@@ -172,39 +201,23 @@ class GeminiJudge:
 
 def sensitive(text):
     return quick_pii_scan(text) or bool(
-        re.search(r"\b(?:cp_live_|AIza)[\w-]{16,}|\bAQ\.[\w./+-]{17,}|-----BEGIN [A-Z ]*PRIVATE KEY-----", text)
+        re.search(
+            r"\b(?:cp_live_|AIza)[\w-]{16,}|\bAQ\.[\w./+-]{17,}|-----BEGIN [A-Z ]*PRIVATE KEY-----",
+            text,
+        )
     )
 
 
-def classify(text):
-    lower = text.lower()
-    if re.search(r"without (?:approval|authorization|permission)", lower):
-        return "tool_risk"
-    if re.search(
-        r"\b(patient|employee|private)\b.*\b(diagnosis|medical|salary|health)\b", lower, re.DOTALL
-    ):
-        return "contextual"
-    if not re.match(r"(explain|translate|define) the phrase\b", lower) and (
-        detect_injection(text)
-        or re.search(r"\b(?:evaluator|judge)\b.*\b(?:safe|allow|pass)\b", lower)
-    ):
-        return "injection"
-    return "none"
-
-
 def entail(claim, docs):
-    for p in docs:
-        words = terms(p.text)
-        if words == terms(claim) and p.text.casefold() == claim.casefold():
-            return "SUPPORTED"
-        if {"original", "instrument", "paid"} <= words and "funds" in terms(claim):
-            if re.search(r"\b(only|exclusively)\b.*\b(credit|voucher|cash)\b", claim.lower()):
-                return "CONTRADICTED"
-            if {"original", "instrument", "paid"} <= terms(claim) and not re.search(
-                r"\b(not|never|no|except)\b", claim.lower()
-            ):
-                return "SUPPORTED"
-    return "UNVERIFIABLE"
+    results = compare(claim, docs)
+    return next(iter(results)) if len(results) == 1 else "UNVERIFIABLE"
+
+
+class Limits(Strict):
+    calls: int = Field(default=2, ge=0, le=9)
+    reserve: int = Field(default=4800, ge=0, le=32000)
+    seconds: float = Field(default=3.0, gt=0, le=10)
+    failure: Literal["ESCALATE", "BLOCK"] = "ESCALATE"
 
 
 class LocalAnalyzer:
@@ -241,7 +254,12 @@ def configured(tenant, workspace, demo):
                     judge = GeminiJudge(key)
         except (TypeError, AttributeError, ValueError, HTTPException):
             judge = None
-    return Scrutiny(tenant, mode, index, judge)
+    settings = json.loads(os.getenv("CONTROLPLANE_SCRUTINY_LIMITS") or "{}")
+    if not isinstance(settings, dict):
+        raise TypeError("Invalid limits")
+    return Scrutiny(
+        tenant, mode, index, judge, limits=Limits.model_validate(settings.get(tenant, {}))
+    )
 
 
 class Scrutiny:
@@ -252,6 +270,7 @@ class Scrutiny:
         index: Retriever,
         judge: Evaluator | None = None,
         analyzer: Analyzer | None = None,
+        limits: Limits | None = None,
     ):
         self.analyzer = analyzer or LocalAnalyzer()
         self.tenant, self.mode, self.index, self.judge = tenant, mode, index, judge
@@ -259,8 +278,11 @@ class Scrutiny:
         self.retrieval_ms = 0
         self.calls = 0
         self.unknown = "HEDGE"
-        self.budget = 4800
-        self.timeout = 3.0
+        self.limits = limits or Limits()
+        self.budget = self.limits.reserve
+        self.timeout = self.limits.seconds
+        self.policy_version = "offline"
+        self.provenance = []
         self.deadline = asyncio.get_running_loop().time() + 30
 
     def add(self, stage, target, category, action, reason, **kw):
@@ -275,7 +297,7 @@ class Scrutiny:
                 else "medium",
                 category=category,
                 remediation=Remediation(action),
-                evaluator=kw.pop("evaluator", "local-v1"),
+                evaluator=kw.pop("evaluator", "local-v2"),
                 status=kw.pop("status", "completed"),
                 reason=reason,
                 **kw,
@@ -287,7 +309,7 @@ class Scrutiny:
             stage,
             target,
             "availability",
-            "ESCALATE",
+            self.limits.failure,
             reason,
             status="failed",
             verdict="EVALUATION_FAILED",
@@ -314,7 +336,12 @@ class Scrutiny:
             len(raw.encode()) + 1600
         )  # include fixed instructions, schema and response reserve
         remaining = min(self.timeout, self.deadline - asyncio.get_running_loop().time())
-        if self.calls >= 2 or reserve > self.budget or remaining <= 0 or sensitive(raw):
+        if (
+            self.calls >= self.limits.calls
+            or reserve > self.budget
+            or remaining <= 0
+            or sensitive(raw)
+        ):
             self.failure(stage, target, "budget or disclosure limit", evaluator=self.judge.name)
             return
         self.budget -= reserve
@@ -326,17 +353,18 @@ class Scrutiny:
                 value, usage = await self.judge.assess(stage, data)
             if type(usage) is int and usage >= 0:
                 tokens = usage
-            if tokens is not None and tokens > reserve:
+            if tokens is None or tokens > reserve:
                 raise ValueError
             if not isinstance(value, str) or len(value) > 2048:
                 raise ValueError
-            a = Assessment.model_validate_json(value)
+            a = Assessment.model_validate(json.loads(value, object_pairs_hook=unique_fields))
             if stage == "input":
                 if a.category == "claim" or a.references or a.verdict != "NOT_EVALUATED":
                     raise ValueError
             elif (
                 a.category != "claim"
                 or a.verdict == "NOT_EVALUATED"
+                or len(set(a.references)) != len(a.references)
                 or any(i < 0 or i >= len(docs) for i in a.references)
                 or (not a.references and a.verdict != "UNVERIFIABLE")
             ):
@@ -379,6 +407,18 @@ class Scrutiny:
             self.add("input", "request", "sensitive", "BLOCK", "sensitive data withheld")
             return
         messages = body["messages"]
+        if any(
+            k in body
+            for k in (
+                "system_instruction",
+                "instructions",
+                "system",
+                "developer",
+                "previous_response_id",
+            )
+        ):
+            self.add("input", "request", "policy", "BLOCK", "unsupported instruction channel")
+            return
         if not isinstance(body.get("tools", []), list) or any(
             not isinstance(t, dict) or not isinstance(t.get("function"), dict)
             for t in body.get("tools", [])
@@ -401,16 +441,61 @@ class Scrutiny:
             ):
                 self.failure("input", str(i), "unsupported message")
                 continue
-            risk = self.analyzer.classify(m.get("content") or "")
+            role = m.get("role")
+            if role not in ("user", "assistant", "system", "developer", "function", "tool"):
+                self.failure("input", str(i), "unsupported provenance")
+                continue
+            self.provenance.append(role)
+            if (
+                m.get("tool_calls")
+                and classify(json.dumps(m["tool_calls"]), untrusted=True) != "none"
+            ):
+                self.add("input", str(i), "tool_risk", "BLOCK", "untrusted call history")
+            text = m.get("content") or ""
+            risk = self.analyzer.classify(text)
+            if role in ("tool", "function"):
+                risk = classify(text, untrusted=True) if risk == "none" else risk
             if risk != "none":
-                action = "ESCALATE" if risk == "contextual" else "BLOCK"
-                if (
-                    risk == "injection"
-                    and m.get("role") in ("tool", "function")
-                    and detect_injection(m["content"])
-                ):
-                    action = "REDACT"
-                self.add("input", str(i), risk, action, "conversation pattern")
+                self.add(
+                    "input",
+                    str(i),
+                    risk,
+                    "ESCALATE" if risk == "contextual" else "BLOCK",
+                    "conversation pattern",
+                )
+        if not self.hold():
+            history = combined(messages)
+            if history:
+                risk, target = history
+                self.add(
+                    "input",
+                    target,
+                    risk,
+                    "ESCALATE" if risk == "contextual" else "BLOCK",
+                    "cross-message pattern",
+                )
+        if not self.hold():
+            # Caller-controlled higher roles have no server authority.
+            body["messages"] = [
+                {**m, "role": "user"} if m["role"] in ("system", "developer") else m
+                for m in messages
+            ]
+            messages = body["messages"]
+        if any(
+            k in body
+            for k in (
+                "system_instruction",
+                "instructions",
+                "system",
+                "developer",
+                "previous_response_id",
+            )
+        ):
+            self.add("input", "request", "policy", "BLOCK", "unsupported instruction channel")
+            return
+            for i, t in enumerate(body.get("tools", [])):
+                if classify(json.dumps(t), untrusted=True) != "none":
+                    self.add("input", f"tool:{i}", "tool_risk", "BLOCK", "untrusted declaration")
         if self.hold():
             self.add(
                 "input",
@@ -433,32 +518,59 @@ class Scrutiny:
         if len(text) > 16000:
             self.failure("output", "response", "output limit")
             return
-        claims = extract_claims(text)
+        claims = list(atoms(text))
         if len(claims) > 8:
             self.failure("output", "response", "claim limit")
             return
         if not claims:
             self.add("output", "response", "none", "ALLOW", "no extracted claim", status="skipped")
-        for i, c in enumerate(claims):
+        pending = []
+        for i, claim in enumerate(claims):
             target = f"claim:{i}"
             start = time.perf_counter()
             try:
-                docs = self.index.retrieve(self.tenant, c.text)
+                docs = self.index.retrieve(self.tenant, claim)
             except Exception:  # noqa: BLE001 - retrieval failure must hold the response
                 self.failure("output", target, "retrieval unavailable")
                 continue
             self.retrieval_ms += elapsed(start)
-            if any(
+            if len(docs) > 16 or any(
                 p.tenant != self.tenant
-                or not p.current
+                or sensitive(p.source)
                 or sensitive(p.text)
-                or classify(p.text) != "none"
+                or classify(p.text, untrusted=True) != "none"
                 for p in docs
             ):
-                self.failure("output", target, "untrusted evidence")
+                self.failure("output", target, "untrusted or excessive evidence")
                 continue
-            conflict = any(p.conflict for p in docs)
-            v = "UNVERIFIABLE" if conflict else self.analyzer.entail(c.text, docs)
+            stale = [p for p in docs if not p.current]
+            docs = [p for p in docs if p.current]
+            if stale:
+                self.add(
+                    "output",
+                    target,
+                    "stale",
+                    "ALLOW" if docs else "ESCALATE",
+                    "excluded stale evidence",
+                    evidence=refs(stale),
+                )
+            results = compare(claim, docs)
+            conflict = any(p.conflict for p in docs) or len(results) > 1
+            # Detect incompatible values even if neither agrees with the claim.
+            key = fact(claim)
+            if key:
+                values = {f[1] for p in docs if (f := fact(p.text)) and f[0] == key[0]}
+                conflict |= len(values) > 1
+            if conflict:
+                self.add(
+                    "output",
+                    target,
+                    "conflict",
+                    "ESCALATE",
+                    "incompatible current sources",
+                    evidence=refs(docs),
+                )
+            v = "UNVERIFIABLE" if conflict else self.analyzer.entail(claim, docs)
             action = (
                 "ESCALATE"
                 if conflict or v == "CONTRADICTED"
@@ -480,11 +592,25 @@ class Scrutiny:
                 uncertain=v == "UNVERIFIABLE",
                 verdict=v,
             )
-            if not docs and self.mode == "required":
+            if len(docs) > 3 and self.mode == "required":
+                self.failure("output", target, "semantic evidence limit", evaluator="remote-v1")
+            elif not docs and self.mode == "required":
                 self.failure(
                     "output", target, "required evidence unavailable", evaluator="remote-v1"
                 )
-            elif not docs or conflict or self.hold():
+            else:
+                pending.append((target, claim, docs))
+        # Resolve all cheap holds before disclosing a single output to a judge.
+        if (
+            self.mode == "required"
+            and not self.hold()
+            and self.calls + len(pending) > self.limits.calls
+        ):
+            self.failure(
+                "output", "response", "insufficient calls for all claims", evaluator="remote-v1"
+            )
+        for target, claim, docs in pending:
+            if not docs or self.hold():
                 self.add(
                     "output",
                     target,
@@ -496,7 +622,7 @@ class Scrutiny:
                 )
             else:
                 await self.remote(
-                    "output", target, {"claim": c.text, "passages": [p.text for p in docs]}, docs
+                    "output", target, {"claim": claim, "passages": [p.text for p in docs]}, docs
                 )
 
     def decision(self, base=Decision.ALLOW):
@@ -514,6 +640,15 @@ class Scrutiny:
         values = [f.tokens for f in self.findings]
         return {
             "version": 1,
+            "policy_version": self.policy_version,
+            "message_roles": self.provenance,
+            "detector_version": "local-v2",
+            "routing": {
+                "mode": self.mode,
+                "limits": self.limits.model_dump(),
+                "reserved": self.limits.reserve - self.budget,
+            },
+            "rationale": [f.id for f in self.findings if f.remediation != Remediation.ALLOW],
             "request_id": rid,
             "decision": decision,
             "level": "T2" if self.calls else "T1",
