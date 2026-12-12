@@ -47,6 +47,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from bench.metrics.metrics import percentile
 from fastapi.responses import JSONResponse
 
+from gateway.platform_access import session_account
 from gateway.preview import unbound_preview
 from gateway.access import hosted, principal
 from console.backend.platform import router as platform_router
@@ -487,6 +488,8 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
     async def set_risk_appetite(request: Request, tenant: str, body: RiskAppetiteUpdate):
         tenant = await console_scope(request, tenant, write=True)
         async with app.state.sessionmaker() as session:
+            if request.headers.get("x-controlplane-workspace"):
+                body.updated_by = await session_account(session, request)
             setting = await session.get(TenantSetting, tenant)
             old_appetite = setting.risk_appetite if setting else 0.5
             if setting is None:

@@ -56,6 +56,8 @@ export type Config = {
   model: string;
   mode: string;
   active_key: boolean;
+  policy_seen: boolean;
+  receipt_seen: boolean;
   limits?: { calls: number; failure: string };
   appetite: number;
   rules: {

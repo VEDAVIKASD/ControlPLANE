@@ -47,7 +47,9 @@ function Volume({ rows }: { rows: Activity[] }) {
         <p>No activity in this period.</p>
       ) : (
         <>
-          <p>Last {groups.length} active days · UTC</p>
+          <p>
+            {groups.length} active {groups.length === 1 ? "day" : "days"} · UTC
+          </p>
           <div className="plot">
             {groups.map(([date, n]) => (
               <div
@@ -92,9 +94,9 @@ export function Summary({ usage = false }: { usage?: boolean }) {
     ["Account active", "settings", true],
     ["Workspace provider", "integrations", c?.credential_configured],
     ["Active inference key", "api-keys", c?.active_key],
-    ["Review policy", "policies", false],
+    ["Review policy", "policies", c?.policy_seen],
     ["First request", "playground", all.length > 0],
-    ["Inspect receipt", "receipts", false],
+    ["Inspect receipt", "receipts", c?.receipt_seen],
   ] as const;
   return (
     <>
@@ -190,7 +192,12 @@ export function Summary({ usage = false }: { usage?: boolean }) {
               <>
                 <div className="grid2">
                   {steps.map(([name, path, done]) => (
-                    <Link key={path} className="row" href={"/console/" + path}>
+                    <Link
+                      key={path}
+                      aria-label={name + (done ? " complete" : " pending")}
+                      className="row step"
+                      href={"/console/" + path}
+                    >
                       {done ? (
                         <CheckCircle2 size={17} />
                       ) : ["policies", "receipts"].includes(path) ? (
@@ -203,9 +210,9 @@ export function Summary({ usage = false }: { usage?: boolean }) {
                   ))}
                 </div>
                 <p>
-                  Policy and receipt inspection are manual checks. Receipts are
-                  verified on demand. Historical verification counts are
-                  unavailable.
+                  Acknowledge policy and receipt inspection on their pages.
+                  Receipts are verified on demand. Historical verification
+                  counts are unavailable.
                 </p>
               </>
             )}

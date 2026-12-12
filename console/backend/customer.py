@@ -2,6 +2,7 @@
 
 import os
 from datetime import UTC
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
@@ -33,20 +34,22 @@ def project(row, review):
             and (f.get("remediation") != "ALLOW" or f.get("severity") in ("medium", "high"))
         }
     )
-    return dict(
-        request_id=row.request_id,
-        decision=row.decision,
-        policy=row.policy_name,
-        created_at=row.created_at if row.created_at.tzinfo else row.created_at.replace(tzinfo=UTC),
-        latency=row.latency_ms,
-        provider=action.get("provider"),
-        model=action.get("model_used"),
-        inference=(action.get("usage") or {}).get("total_tokens"),
-        provider_ms=action.get("provider_ms"),
-        attempts=action.get("provider_calls"),
-        evaluator=report.get("tokens"),
-        calls=report.get("calls"),
-        governance_ms=sum(
+    return {
+        "request_id": row.request_id,
+        "decision": row.decision,
+        "policy": row.policy_name,
+        "created_at": row.created_at
+        if row.created_at.tzinfo
+        else row.created_at.replace(tzinfo=UTC),
+        "latency": row.latency_ms,
+        "provider": action.get("provider"),
+        "model": action.get("model_used"),
+        "inference": (action.get("usage") or {}).get("total_tokens"),
+        "provider_ms": action.get("provider_ms"),
+        "attempts": action.get("provider_calls"),
+        "evaluator": report.get("tokens"),
+        "calls": report.get("calls"),
+        "governance_ms": sum(
             report[k] for k in ("input_ms", "output_ms", "deterministic_ms", "retrieval_ms")
         )
         if all(
@@ -54,17 +57,18 @@ def project(row, review):
             for k in ("input_ms", "output_ms", "deterministic_ms", "retrieval_ms")
         )
         else None,
-        judge_ms=sum(
+        "judge_ms": sum(
             f["ms"]
             for f in findings
             if f.get("evaluator", "").endswith("judge-v1") and f.get("ms") is not None
         )
-        if report.get("calls") and any(f.get("evaluator", "").endswith("judge-v1") for f in findings)
+        if report.get("calls")
+        and any(f.get("evaluator", "").endswith("judge-v1") for f in findings)
         else None,
-        risks=risks,
-        review=review,
-        input_only=bool(report.get("input_only")),
-    )
+        "risks": risks,
+        "review": review,
+        "input_only": bool(report.get("input_only")),
+    }
 
 
 def decisions(tenant):
@@ -118,13 +122,16 @@ async def configuration(tenant: str, session: Session, account: User):
         )
         .limit(1)
     )
-    return dict(
-        model=os.getenv("GEMINI_MODEL", MODEL),
-        mode=scrutiny.mode if scrutiny else "base",
-        limits=scrutiny.limits.model_dump() if scrutiny else None,
-        appetite=setting.risk_appetite if setting else 0.5,
-        active_key=bool(active),
-        rules=policy.model_dump(
+    checks = await acknowledgments(session, tenant, account)
+    return {
+        "policy_seen": ("policy", ws.policy) in checks,
+        "receipt_seen": any(step == "receipt" for step, _ in checks),
+        "model": os.getenv("GEMINI_MODEL", MODEL),
+        "mode": scrutiny.mode if scrutiny else "base",
+        "limits": scrutiny.limits.model_dump() if scrutiny else None,
+        "appetite": setting.risk_appetite if setting else 0.5,
+        "active_key": bool(active),
+        "rules": policy.model_dump(
             mode="json",
             include={
                 "description",
@@ -135,7 +142,7 @@ async def configuration(tenant: str, session: Session, account: User):
                 "unverifiable_handling",
             },
         ),
-    )
+    }
 
 
 class Judgment(BaseModel):
@@ -169,14 +176,57 @@ async def judge(tenant: str, rid: str, body: Judgment, session: Session, account
             policy_name=row.policy_name,
             decision="ADMIN_ACTION",
             kind="human_review",
-            action=dict(
-                reviewed_request_id=rid,
-                reviewed_claim_id=None,
-                reviewed_decision=row.decision,
-                reviewer=account,
-                agree=body.agree,
-                notes=None,
-            ),
+            action={
+                "reviewed_request_id": rid,
+                "reviewed_claim_id": None,
+                "reviewed_decision": row.decision,
+                "reviewer": account,
+                "agree": body.agree,
+                "notes": None,
+            },
         )
     )
     return {"status": "recorded"}
+
+
+async def acknowledgments(session, tenant, account):
+    rows = await session.scalars(
+        select(AuditEvent.action).where(
+            AuditEvent.tenant_id == tenant,
+            AuditEvent.kind == "setup_check",
+            AuditEvent.action["account"].as_string() == account,
+        )
+    )
+    return {(a["step"], a["subject"]) for a in rows}
+
+
+class Acknowledgment(BaseModel):
+    step: Literal["policy", "receipt"]
+    subject: str
+
+
+@router.post("/acknowledgments")
+async def acknowledge(tenant: str, body: Acknowledgment, session: Session, account: User):
+    await membership(session, account, tenant, lock=True)
+    workspace = await session.get(Workspace, tenant)
+    if body.step == "policy" and body.subject != workspace.policy:
+        raise HTTPException(409, "The assigned policy changed. Refresh before reviewing.")
+    if body.step == "receipt" and not await session.scalar(
+        decisions(tenant).where(AuditEvent.hash == body.subject)
+    ):
+        raise HTTPException(404, "No matching request.")
+    checks = await acknowledgments(session, tenant, account)
+    if (body.step, body.subject) not in checks and not (
+        body.step == "receipt" and any(k == "receipt" for k, _ in checks)
+    ):
+        await AuditLedger(session).record(
+            AuditRecord(
+                request_id=f"setup-{uuid4()}",
+                tenant_id=tenant,
+                policy_name=workspace.policy,
+                decision="ADMIN_ACTION",
+                kind="setup_check",
+                action={"account": account, "step": body.step, "subject": body.subject},
+            )
+        )
+    return {"acknowledged": True}

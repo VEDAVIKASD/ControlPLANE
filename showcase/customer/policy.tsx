@@ -18,6 +18,24 @@ export function Policies() {
         >
           <code>{c.policy}</code>
           <p>{r.description}</p>
+          {c.policy_seen ? (
+            <p>Policy review acknowledged</p>
+          ) : (
+            <button
+              disabled={a.busy}
+              onClick={() =>
+                a.run(async () => {
+                  await api(root + "/acknowledgments", "POST", {
+                    step: "policy",
+                    subject: c.policy,
+                  });
+                  q.reload();
+                })
+              }
+            >
+              Acknowledge policy review
+            </button>
+          )}
           <p>Effective fingerprints are recorded on scrutinized events.</p>
           {manager && (
             <form

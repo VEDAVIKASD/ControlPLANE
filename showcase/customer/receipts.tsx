@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, useLoad } from "./client";
-import { CopyValue, useSpace, Wait } from "./ui";
+import { CopyValue, useAction, useSpace, Wait } from "./ui";
 import { Detail } from "./data";
 type Receipt = {
   request_id: string;
@@ -45,7 +45,8 @@ export async function verify(r: Receipt, d: Detail["request"], key: string) {
   }
 }
 export function ReceiptView({ event }: { event: Detail["request"] }) {
-  const { ws } = useSpace(),
+  const { ws, root } = useSpace(),
+    a = useAction(),
     q = useLoad<Receipt>(
       "/api/events/" + encodeURIComponent(event.request_id) + "/verification",
       ws.id,
@@ -93,6 +94,22 @@ export function ReceiptView({ event }: { event: Detail["request"] }) {
             Ed25519 signature · <strong>{signature}</strong>
           </p>
           <code>{event.ledger_hash}</code>
+          {a.feedback}
+          <button
+            disabled={a.busy}
+            onClick={() =>
+              a.run(
+                () =>
+                  api(root + "/acknowledgments", "POST", {
+                    step: "receipt",
+                    subject: event.ledger_hash,
+                  }),
+                "Receipt inspection acknowledged.",
+              )
+            }
+          >
+            Acknowledge inspection
+          </button>
           <div className="row">
             <CopyValue value={event.request_id} />
             <a

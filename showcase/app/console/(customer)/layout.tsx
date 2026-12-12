@@ -68,6 +68,9 @@ export default function Layout({ children }: { children: ReactNode }) {
     document.getElementById("page-title")?.focus();
   }, [pathname]);
   const ws = spaces.data?.find((w) => w.id === selected) || spaces.data?.[0];
+  useEffect(() => {
+    if (ws) sessionStorage.space = ws.id;
+  }, [ws]);
   function switchTo(id: string) {
     sessionStorage.space = id;
     location.replace("/console");
@@ -130,7 +133,9 @@ export default function Layout({ children }: { children: ReactNode }) {
                 >
                   {spaces.data.map((w) => (
                     <option key={w.id} value={w.id}>
-                      {w.organization} / {w.name}
+                      {w.organization === w.name
+                        ? w.name
+                        : w.organization + " / " + w.name}
                     </option>
                   ))}
                 </select>
