@@ -28,7 +28,9 @@ The endpoint supports one non-streaming completion per request.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import os
 import re
 import time
 import uuid
@@ -178,6 +180,7 @@ async def _call_model(provider, payload, model, request, deadline):
             await asyncio.gather(task, return_exceptions=True)
 
 
+@router.post("/v1/preview/input-assessment")
 @router.post("/v1/chat/completions")
 @router.post("/v1/demo/chat/completions")
 async def chat_completions(request: Request):
@@ -198,6 +201,9 @@ async def chat_completions(request: Request):
 
 
 async def _complete(request: Request, request_id: str):
+    input_only = request.scope["route"].path == "/v1/preview/input-assessment"
+    if input_only and os.getenv("VERCEL_ENV") != "preview":
+        raise HTTPException(404, "Unavailable")
     deadline = asyncio.get_running_loop().time() + 35
     handler_start = time.perf_counter()
     # The explicit demo route uses a local deterministic provider, but still
@@ -263,6 +269,8 @@ async def _complete(request: Request, request_id: str):
     except (ValueError, KeyError, TypeError):
         raise HTTPException(503, "Invalid governance configuration") from None
 
+    if input_only and (workspace is None or not scrutiny or scrutiny.mode != "required"):
+        raise HTTPException(403, "Required workspace scrutiny only")
     provider = SyntheticDemoProvider() if demo_mode else request.app.state.provider
     missing_connection = False
     if workspace is not None:
@@ -329,6 +337,11 @@ async def _complete(request: Request, request_id: str):
 
     pre_start = time.perf_counter()
     if scrutiny:
+        policy_bytes = json.dumps(
+            [policy.model_dump(mode="json"), scrutiny.mode, scrutiny.limits.model_dump()],
+            sort_keys=True,
+        ).encode()
+        scrutiny.policy_version = hashlib.sha256(policy_bytes).hexdigest()
         scrutiny.unknown = policy.unverifiable_handling.value.upper()
         if missing_connection:
             scrutiny.judge = None
@@ -336,7 +349,7 @@ async def _complete(request: Request, request_id: str):
         if missing_connection and not scrutiny.hold():
             scrutiny.failure("input", "request", "missing workspace credential")
     input_ms = elapsed(pre_start)
-    held = missing_connection or bool(scrutiny and scrutiny.hold())
+    held = input_only or missing_connection or bool(scrutiny and scrutiny.hold())
 
     deterministic_start = time.perf_counter()
     # --- Input-side control (Scene 4): neutralize injection attempts in
@@ -361,7 +374,7 @@ async def _complete(request: Request, request_id: str):
         else requested_model
     )
     provider_start = time.perf_counter()
-    if held:
+    if input_only or held:
         upstream_response, error = (
             {"choices": [{"message": {"role": "assistant", "content": ""}}]},
             None,
@@ -393,6 +406,7 @@ async def _complete(request: Request, request_id: str):
 
     if (
         error is None
+        and not scrutiny
         and policy.model_routing.enabled
         and routing_supported
         and first_model != policy.model_routing.escalation_model
@@ -465,6 +479,9 @@ async def _complete(request: Request, request_id: str):
                         )
                         continue
                     name = fn.get("name")
+                    if scrutiny and sensitive(name):
+                        scrutiny.add("output", "response", "tool_risk", "BLOCK", "sensitive tool name")
+                        continue
                     try:
                         arguments = json.loads(fn.get("arguments", "{}"))
                     except (TypeError, ValueError):
@@ -599,6 +616,8 @@ async def _complete(request: Request, request_id: str):
     )
     if scrutiny:
         report = scrutiny.report(request_id, decision)
+        if input_only:
+            report["input_only"] = True
         report.update(
             input_ms=input_ms,
             output_ms=round(max(0, output_ms - report["retrieval_ms"]), 3),

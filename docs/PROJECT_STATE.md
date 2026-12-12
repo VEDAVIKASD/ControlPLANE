@@ -1,3 +1,15 @@
+# Phase 3B hosted review · 12 December 2026
+
+[Draft PR #6](https://github.com/VEDAVIKASD/ControlPLANE/pull/6) · [Tested immutable Preview](https://controlplane-2nhdkzi4j-tle-error.vercel.app/developer) · [Evidence and exact configuration](QA_REPORT.md#hosted-results-on-b7632ff). Health verified b7632ffed1662baed3ab8204586d6cba27bc5eb1. The new authenticated Preview assessment route suppresses inference unconditionally. Live disclosure risk was blocked, a supported paraphrase passed and a contradiction was withheld for review. All 7 authorized calls consumed (5 judge, 2 generation). No further calls authorized.
+
+Dedicated QA Neon branch br-blue-night-b8pfenc2, database controlplane_governance. All 16 chain links verified. Four new receipts matched Neon and rejected tampering. Cross-workspace isolation passed, all six temporary grants revoked. No production matches. The two temporary Vercel Sensitive scope changes were restored to feature/governance-intelligence. Only the pinned deployment above was tested with the original keys. Future builds need an approved way to bind those same keys. No rotation, merge or promotion. Stop for owner review. The 15 offline holdout misses remain open.
+
+# Earlier Phase 3B offline checkpoint · 12 December 2026
+
+Stacked branch feature/governance-reliability starts at PR #5 head 14966c36102aeb5a907213c1ad24225ee391ae69. Baseline 0dfd4889abe16e7618435d84aead2f570f2ec656 preserves the original engine. Implementation 607d7bd290ec7e991b5892e8b0c516f67499306a and tested follow-up 487abad3009ec23b6a8684fbab5c25b5315b582d add history checks, authority boundaries, atomic verification, source state, bounded mandatory routing, updated demo fixtures and audit metadata. No migration or key changes.
+
+[Architecture and acceptance proposal](GOVERNANCE_RELIABILITY.md) · [Offline QA](QA_REPORT.md#phase-3b-offline-validation). Hold release. Fifteen reserved cases missed. Obtain independent labels and a fresh blind set before tuning on disclosed failures. The prior six calls are spent. No additional provider call, hosted acceptance, merge or production promotion occurred. Positive live input-risk detection remains open. Require approval and isolated infrastructure before the proposed seven-call maximum.
+
 # Phase 3A · 12 December 2026
 
 ## Phase 3A hosted acceptance · draft PR #5

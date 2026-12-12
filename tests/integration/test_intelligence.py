@@ -7,6 +7,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from cryptography.exceptions import InvalidSignature
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
@@ -178,9 +179,30 @@ def test_gateway_and_ledger(connection, monkeypatch, tmp_path):
         proof = owner.get(event + "/verification", headers=headers).json()
         assert proof["chain"] == "verified"
         sig = proof["signed_receipt"]
-        key.public_key().verify(
-            base64.b64decode(sig["signature"]), base64.b64decode(sig["payload"])
-        )
+        signature = base64.b64decode(sig["signature"])
+        payload = base64.b64decode(sig["payload"])
+        key.public_key().verify(signature, payload)
+        with pytest.raises(InvalidSignature):
+            key.public_key().verify(signature, payload + b" ")
+        assert report["detector_version"] == "local-v2"
+        assert report["routing"]["mode"] == "required"
+
+        # Even a clean assessment must never dispatch a generation.
+        path = "/v1/preview/input-assessment"
+        options = {
+            "headers": {"Authorization": "Bearer " + token},
+            "json": {"messages": [{"role": "user", "content": "How do refunds work?"}]},
+        }
+        monkeypatch.setenv("VERCEL_ENV", "production")
+        assert client.post(path, **options).status_code == 404
+        monkeypatch.setenv("VERCEL_ENV", "preview")
+        calls.clear()
+        check = client.post(path, **options)
+        check.raise_for_status()
+        cp = check.json()["controlplane"]
+        assert calls == [judge_key]
+        assert cp["provider_calls"] == 0 and cp["decision"] == "ALLOW"
+        assert cp["governance"]["input_only"] and cp["governance"]["calls"] == 1
 
 
 def test_recordings_match_gateway():
