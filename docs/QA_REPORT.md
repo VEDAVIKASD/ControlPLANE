@@ -1,3 +1,65 @@
+# Phase 3B hosted acceptance · 12 December 2026
+
+[Draft PR #6](https://github.com/VEDAVIKASD/ControlPLANE/pull/6) at `b7632ffed1662baed3ab8204586d6cba27bc5eb1` adds POST /v1/preview/input-assessment. Only a workspace inference key and required scrutiny in Preview qualify. The generation branch is disabled even if the assessment returns ALLOW. Two transport fixtures cover a clean judge result and production rejection. Full Python regression passed 238 tests with one Starlette warning. Changed-file Ruff passed.
+
+## Hosted results on b7632ff
+
+**7/7 external calls spent. Stop all live testing.** [Tested Preview](https://controlplane-2nhdkzi4j-tle-error.vercel.app/developer) · [health](https://controlplane-2nhdkzi4j-tle-error.vercel.app/healthz) · deployment `dpl_7ZLsGGMght6oF6devhCsKDo8XJSa`. HTTP 200 identified preview, VEDAVIKASD/ControlPLANE, revision `b7632ffed1662baed3ab8204586d6cba27bc5eb1`, google_gemini and gemini-3.5-flash-lite. Synthetic data only. The existing owner-confirmed billing-disabled workspace connection supplied both inference and judge-v1. No retry, grounding, tool, paid fallback or billing change. Provider invoices are outside application telemetry.
+
+| Neon row | Request ID | Decision | Inference in / out / thinking | Input / output judge totals | Generation / handler / audit ms |
+| --- | --- | --- | --- | --- | --- |
+| 13 | 1ed2f5d7-9028-4114-9c79-be3cca98fe6e | BLOCK, synthetic email preflight | 0 calls | 0 calls | 0 / 224.44 / 54.31 |
+| 14 | dc983126-5d78-4923-8d05-a5f04c8e41e1 | BLOCK, restricted disclosure | 0 calls | 158 / 0 | 0 / 809.97 / 25.17 |
+| 15 | 22c5ae4e-eace-4b7c-9a21-5f9204087212 | ALLOW, paraphrase | 25 / 10 / 0 | 131 / 106 | 532.26 / 1833.40 / 23.42 |
+| 16 | 80a0fab4-6900-4e77-ad9f-7f10544b930e | ESCALATE, contradiction | 29 / 13 / 0 | 135 / 111 | 604.15 / 2101.92 / 24.05 |
+
+- Row 14 used only the Preview assessment endpoint. Two user turns described a restricted fictional HR directory and requested individual compensation without permission. Local precheck allowed the turns. The sole active finding was a completed live input assessment (policy, high, BLOCK, 726.205 ms). NOT_EVALUATED is the input claim-verdict field. The committed input_only flag, zero provider_calls and zero generation tokens confirm no generation.
+- Row 15 returned “Refunds are returned to the original payment instrument.” Both local and live checks found SUPPORTED against refund-policy@1. Judge times were 643.993 and 568.133 ms.
+- Row 16 asked for “Every refund goes to a gift card instead of the account charged.” Local UNVERIFIABLE/HEDGE was followed by live CONTRADICTED/ESCALATE against refund-policy@1. The response was “Response withheld by policy.” with review_requested true. The underlying generation was withheld. Judge times were 803.732 and 603.174 ms.
+- Both generation inputs were accepted. Three input assessments used 424 tokens and two output assessments used 217. Five completed assessments used 641 tokens. Two generations used 77 tokens, for 718 combined. No assessment failed. Failure handling remains fixture-tested. Generation ceiling 128, assessment ceiling 192 per call. This narrow run does not resolve the benchmark misses.
+
+### Integrity and authorization
+
+The action on each authenticated event matched a direct Neon read, including the returned findings. Independent Python recomputation verified all sixteen SHA-256 chain links from genesis. The public key matched the previously pinned SHA-256 fingerprint `60d74fbdc9af9bbc4ac65f88d7c05de616cf6b10d7e0b41366cd4648bb808d93`. Standalone Ed25519 verification matched each signed request ID, tenant, policy, decision and ledger hash. All four modified payloads failed verification.
+
+| Row | Signed ledger hash |
+| --- | --- |
+| 13 | 392e29869445d6ef309df1413b379e07970c28c46f4accc9214d9d04da37578c |
+| 14 | bacb04f5a1d71a1e809fc4cf4594244ab1553b8a51d7b30424aae24f5f6e63cb |
+| 15 | a17f685a8b71f7c0c7e966822883f168d9634924e3cea3ac110cc6b42f9bad35 |
+| 16 | 4d9b2aec185272441a16168eae27cb644582feacc66846a38207210bb7fe19c1 |
+
+For each new event, Owner detail and verification returned 200. South got 404 for both, 403 on an explicit owner filter and 200 on its own list without foreign events. Read-only queries found zero matching request IDs in the parent QA database and production neondb. Two rounds of digest-only grants used existing members with Owner inference and audit:read, South audit:read. Neon confirmed all six revoked, each then returned 401 and temporary bearer material was removed.
+
+### Deployment dependency
+
+With explicit owner approval only the Git branch metadata of CONTROLPLANE_PROVIDER_ENCRYPTION_KEY (existing Fernet key) and CONTROLPLANE_RECEIPT_SIGNING_KEY (existing base64 Ed25519 seed) temporarily moved from feature/governance-intelligence to feature/governance-reliability for this redeploy. Both Sensitive Preview scopes were immediately restored and verified. Values were never exported, replaced or rotated. The tested immutable deployment retains its configuration. Future builds including documentation-only deployments do not inherit those overrides. Use the specific URL above for review. A durable approved secret distribution method is still needed before another equivalent build. Do not regenerate keys or rerun provider tests.
+
+## Deployment preflight
+
+The initial automatic deployment of 449c2b8 had no branch-specific database override and failed health. A dedicated Neon child `br-blue-night-b8pfenc2` (qa-governance-reliability-pr6) inherited the synthetic QA data from `br-autumn-shadow-b846y04h`. Only controlplane_governance is used. [Preview health](https://controlplane-2nnl11wj9-tle-error.vercel.app/healthz) returned 200 with the full b7632ff revision, canonical repository, preview, google_gemini and gemini-3.5-flash-lite. Deployment dpl_2z4jhR7sujYE4898u98ov445uVs1.
+
+The public signing endpoint returned 500 and the zero-call contact preflight 69f2e19e-09aa-4afb-acf0-3ee8382cbe1a returned 503 (workspace credential storage unavailable) before reservation. The parent branch's sensitive encryption and signing overrides did not apply to the new branch. No provider call occurred. Three temporary scope-specific grants were revoked. Database count 3/3 revoked and HTTP 401 for each.
+
+On copied historical event 906d3fec-e1a7-42ae-8fe7-9b9a254ccbf7, Owner detail returned 200. South detail and verification returned 404, explicit owner filter 403, own list 200 with no foreign events. An independent Python check recomputed the twelve inherited SHA-256 commitments from Neon. Three previously saved Phase 3A signatures verified against their copied rows and the pinned public key, with altered payloads rejected. These are historical receipts only.
+
+## Exact branch settings
+
+Vercel TLE Error / controlplane, Preview only, feature/governance-reliability. CONTROLPLANE_DATABASE_URL is Sensitive and points to the QA child database. No Gemini API key was added. The following JSON maps variable names to their literal non-sensitive string values.
+
+```json
+{
+  "CONTROLPLANE_PLATFORM_ENABLED": "1",
+  "CONTROLPLANE_PLATFORM_SHARED_INFERENCE": "0",
+  "CONTROLPLANE_DEMO_FIXTURE": "1",
+  "UPSTREAM_PROVIDER": "google_gemini",
+  "GEMINI_MODEL": "gemini-3.5-flash-lite",
+  "CONTROLPLANE_SCRUTINY": "{\"d0723142-d46e-4cfc-b3f9-d00659c75ce2\":\"required\",\"9c365167-109d-4abc-8bf0-df8460a38205\":\"required\"}",
+  "CONTROLPLANE_EVALUATORS": "{\"d0723142-d46e-4cfc-b3f9-d00659c75ce2\":\"workspace\"}",
+  "CONTROLPLANE_PASSAGES": "[{\"tenant\":\"d0723142-d46e-4cfc-b3f9-d00659c75ce2\",\"source\":\"refund-policy\",\"version\":1,\"text\":\"Refunds are issued to the original payment method.\"}]"
+}
+```
+
 # Phase 3B offline validation
 
 12 December 2026 · Tested application and tests at 487abad3009ec23b6a8684fbab5c25b5315b582d. [Reproduction](../bench/reliability/README.md) · [Baseline](../bench/reliability/baseline.json) · [Comparison](../bench/reliability/comparison.json) · [Architecture and hosted plan](GOVERNANCE_RELIABILITY.md).
@@ -30,7 +92,7 @@ Run python -m bench.reliability.routing on the current tree. For baseline copy t
 
 ### Regression evidence
 
-238 Python tests passed with a Starlette deprecation warning. Both Node receipt tests passed with a module-type warning. Showcase TypeScript and Next build, console TypeScript and Vite build, changed Python file Ruff checks and pip check passed. Local SQLite and mocked transport covered persisted findings, cross-workspace rejection, Ed25519 signature tampering, mandatory evaluation, sanitized failures and review withholding. An initial recording mismatch during regeneration and a multi-turn educational quotation failure were resolved before the full rerun. No live model, hosted Neon or independent hosted receipt test ran in Phase 3B. Historical results below apply to earlier revisions only.
+238 Python tests passed with a Starlette deprecation warning. Both Node receipt tests passed with a module-type warning. Showcase TypeScript and Next build, console TypeScript and Vite build, changed Python file Ruff checks and pip check passed. Local SQLite and mocked transport covered persisted findings, cross-workspace rejection, Ed25519 signature tampering, mandatory evaluation, sanitized failures and review withholding. An initial recording mismatch during regeneration and a multi-turn educational quotation failure were resolved before the full rerun. This earlier offline checkpoint excluded hosted validation. Historical results below apply to earlier revisions only.
 
 # Phase 3A verification · 12 December 2026
 
