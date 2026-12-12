@@ -39,7 +39,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from detectors.injection import detect_injection, is_untrusted_role, neutralize
 from detectors.pii.regex_pii import quick_pii_scan
-from gateway.access import Principal, principal
+from gateway.access import Principal, hosted, principal
 from gateway.intelligence import configured, elapsed, sensitive
 from gateway.middleware.cost_breaker import estimate_tokens
 from gateway.platform_access import (
@@ -241,6 +241,8 @@ async def _complete(request: Request, request_id: str):
         tenant_id = identity.tenant
         if demo_mode and not tenant_id.startswith("demo-"):
             raise HTTPException(403, "Synthetic requests require a demonstration tenant")
+        if identity.role == "playground" and hosted() and not demo_mode:
+            raise HTTPException(403, "The public playground uses synthetic inference only.")
         if identity.role == "playground" and not tenant_id.startswith("demo-"):
             raise HTTPException(403, "Invalid playground scope")
 
@@ -256,7 +258,13 @@ async def _complete(request: Request, request_id: str):
     if base_policy is None:
         raise HTTPException(status_code=400, detail=f"unknown tenant '{tenant_id}'")
 
+    try:
+        scrutiny = configured(tenant_id, workspace, demo_mode)
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(503, "Invalid governance configuration") from None
+
     provider = SyntheticDemoProvider() if demo_mode else request.app.state.provider
+    missing_connection = False
     if workspace is not None:
         if workspace.provider_secret:
             provider = GeminiProvider(
@@ -265,7 +273,10 @@ async def _complete(request: Request, request_id: str):
         elif not shared_inference_allowed(workspace.id) or not (
             isinstance(provider, GeminiProvider) and provider.key
         ):
-            raise HTTPException(503, "Configure a Gemini credential in workspace settings.")
+            if not scrutiny or scrutiny.mode != "required":
+                raise HTTPException(503, "Configure a Gemini credential in workspace settings.")
+            # Audit mandatory holds and required-check failures without a fallback call.
+            missing_connection = True
 
     conversation_id = _extension_field(body, "conversation_id")
     turn_id = _turn_id(body)
@@ -316,16 +327,16 @@ async def _complete(request: Request, request_id: str):
         provider = provider.for_request(request)
     governance_engine: GovernanceEngine = request.app.state.governance_engine
 
-    try:
-        scrutiny = configured(tenant_id, workspace, demo_mode)
-    except (ValueError, KeyError, TypeError):
-        raise HTTPException(503, "Invalid governance configuration") from None
     pre_start = time.perf_counter()
     if scrutiny:
         scrutiny.unknown = policy.unverifiable_handling.value.upper()
+        if missing_connection:
+            scrutiny.judge = None
         await scrutiny.before(upstream_payload)
+        if missing_connection and not scrutiny.hold():
+            scrutiny.failure("input", "request", "missing workspace credential")
     input_ms = elapsed(pre_start)
-    held = bool(scrutiny and scrutiny.hold())
+    held = missing_connection or bool(scrutiny and scrutiny.hold())
 
     deterministic_start = time.perf_counter()
     # --- Input-side control (Scene 4): neutralize injection attempts in

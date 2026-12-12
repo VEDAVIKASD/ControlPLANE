@@ -51,7 +51,7 @@ from gateway.preview import unbound_preview
 from gateway.access import hosted, principal
 from console.backend.platform import router as platform_router
 from console.backend.workspace_scope import console_scope
-from ledger.receipt import sign_receipt
+from ledger.receipt import sign_receipt, verification_key
 from ledger.audit import AuditLedger, AuditRecord, verify_chain
 from ledger.db import get_engine, get_sessionmaker
 from ledger.models import AuditEvent, TenantSetting
@@ -665,6 +665,13 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
             }
             for r in rows
         ]
+
+    @app.get("/api/receipt-public-key")
+    async def receipt_public_key():
+        key = verification_key()
+        if key is None:
+            raise HTTPException(503, "Receipt signing unavailable.")
+        return {"algorithm": "Ed25519", "public_key": key}
 
     @app.get("/api/events/{request_id}/verification")
     async def verify_receipt(request: Request, request_id: str):

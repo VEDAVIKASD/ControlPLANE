@@ -595,3 +595,24 @@ button:disabled {
   header { flex-wrap: wrap; gap: 12px; }
   header > div, header select, .status-badge { max-width: 100%; white-space: normal; }
 }
+
+.access-panel {
+  margin: 4vh auto 32px;
+  max-width: 550px;
+  padding: clamp(16px, 4vw, 32px);
+  background: var(--panel-solid);
+  border: 1px solid var(--panel-border);
+  border-radius: 16px;
+}
+.access-panel h2 { margin: 0; font-size: 22px; }
+.access-panel p { color: var(--text-dim); line-height: 1.65; }
+.access-panel form { display: grid; gap: 16px; margin: 24px 0 18px; }
+.access-panel label { display: grid; gap: 8px; min-width: 0; font-size: 14px; }
+.access-panel input, .access-panel button {
+  padding: 13px 15px; min-width: 0; width: 100%; border: 1px solid #475569;
+  border-radius: 9px; background: #0b1120; font-size: 16px; color: white;
+}
+.access-panel input:focus-visible { outline: 2px solid #67e8f9; outline-offset: 3px; }
+.access-panel button { background: #4338ca; font-weight: 700; }
+.access-panel button:disabled { background: #334155; cursor: default; }
+.access-panel a { color: #a5b4fc; }

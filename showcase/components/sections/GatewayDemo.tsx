@@ -196,7 +196,7 @@ export function GatewayDemo() {
         </Reveal>
         <Reveal delay={0.14}>
           <p className="mt-5 max-w-2xl text-[15px] leading-relaxed text-white/60">
-            Explore synthetic examples or submit a separate request to the configured gateway. Live requests require a connected deployment.
+            Browse recorded examples or run a new request through the gateway with a synthetic provider. Real inference requires a private workspace.
           </p>
         </Reveal>
 
@@ -284,7 +284,7 @@ export function GatewayDemo() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="flex items-center gap-2 text-[11px] text-white/40">
                   <ShieldCheck size={14} aria-hidden />
-                  Gateway request · server-side policy
+                  Synthetic execution · no Gemini usage
                 </p>
                 <button
                   type="submit"
@@ -292,7 +292,7 @@ export function GatewayDemo() {
                   className={cn("inline-flex items-center gap-2 rounded-xl border border-cyber-cyan/40 bg-cyber-cyan/10 px-5 py-3 font-mono text-[11px] uppercase tracking-[0.12em] text-cyber-cyan transition hover:bg-cyber-cyan/15 disabled:cursor-not-allowed disabled:opacity-50")}
                 >
                   {isRunning ? <LoaderCircle size={15} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}
-                  {isRunning ? "Running request…" : "Run request"}
+                  {isRunning ? "Running request…" : "Run synthetic request"}
                 </button>
               </div>
             </form>

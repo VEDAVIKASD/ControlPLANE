@@ -74,7 +74,7 @@ export function Scrutiny() {
               The original engine checks response risk before extracting claims.
               Opt-in scrutiny also checks input and evidence, even on low-scoring text.
               A workspace can require structured model assessments. Policy determines when to withhold a response for review.
-              The figures below describe the original engine.
+              These historical measurements describe the original deterministic engine. They do not measure semantic accuracy.
             </p>
           </Reveal>
 

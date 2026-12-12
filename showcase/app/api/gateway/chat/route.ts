@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
   const signal = AbortSignal.any([request.signal, deadline]);
   const responseHeaders = {"Cache-Control": "no-store", "X-Request-ID": requestId};
   try {
-    const path = process.env.CONTROLPLANE_DEMO_FIXTURE === "1" ? "/v1/demo/chat/completions" : "/v1/chat/completions";
+    const path = "/v1/demo/chat/completions";
     const upstream = await fetch(`${baseUrl}${path}`, {
       method: "POST",
       headers: {

@@ -48,8 +48,7 @@ function Console({ onSessionChange }: { onSessionChange: () => void }) {
       setSummary(null);
       setEvents([]);
       setDetail(null);
-      setReadStatus(err instanceof ApiError && err.status === 401 ? "Sign in to access the ledger"
-        : err instanceof ApiError && err.status === 403 ? "Tenant access denied"
+      setReadStatus(err instanceof ApiError && [401, 403].includes(err.status) ? "Sign in to access the ledger"
         : "Ledger service unavailable");
     }
   }, [tenant, offset]);
@@ -122,15 +121,20 @@ function Console({ onSessionChange }: { onSessionChange: () => void }) {
 
   return (
     <>
-      {readStatus === "Sign in to access the ledger" && <form onSubmit={event => {
+      {readStatus === "Sign in to access the ledger" && <section className="access-panel" aria-labelledby="access-title">
+        <h2 id="access-title">Sign in to inspect audit events</h2>
+        <p>Use an audit:read key for your workspace. Inference keys cannot read the ledger.</p>
+        <form onSubmit={event => {
         event.preventDefault();
         setConsoleCredential(credential);
         onSessionChange();
       }}>
-        <label>Console access token <input type="password" required autoComplete="off"
+        <label>Console access token <input type="password" placeholder="Workspace audit key" required autoComplete="off"
           value={credential} onChange={event => setCredential(event.target.value)} /></label>
-        <button type="submit">Sign in</button>
-      </form>}
+        <button type="submit" disabled={!credential.trim()}>Sign in</button>
+        </form>
+        <a href="/developer">Open developer console</a>
+      </section>}
       {summary?.authenticated && <button onClick={() => {
         setConsoleCredential("");
         onSessionChange();
@@ -144,30 +148,30 @@ function Console({ onSessionChange }: { onSessionChange: () => void }) {
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "flex-end" }}>
-          <button className="demo-button" onClick={loadDemoData} disabled={seedingDemo}>
+          {summary && !summary.authenticated && <button className="demo-button" onClick={loadDemoData} disabled={seedingDemo}>
             {seedingDemo ? "Loading demo…" : "▶ Load Demo Data"}
-          </button>
+          </button>}
           <span role="status" className="status-badge">
             {readStatus}
           </span>
-          <select value={tenant} onChange={(e) => setTenant(e.target.value)}>
+          {summary && tenants.length > 0 && <select aria-label="Policy" value={tenant} onChange={(e) => setTenant(e.target.value)}>
             <option value="">All Tenant Policies</option>
             {tenants.map((t) => (
               <option key={t} value={t}>
                 Policy: {t}
               </option>
             ))}
-          </select>
+          </select>}
         </div>
       </header>
 
-      {error && (
+      {summary && error && (
         <div className="error-banner">
           {error}
         </div>
       )}
 
-      {detailError && <div role="alert" className="error-banner">{detailError}</div>}
+      {summary && detailError && <div role="alert" className="error-banner">{detailError}</div>}
 
       {demoMessage && <div className="demo-banner">{demoMessage}</div>}
 

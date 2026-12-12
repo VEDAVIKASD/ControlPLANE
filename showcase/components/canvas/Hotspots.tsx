@@ -34,7 +34,7 @@ export const HOTSPOTS: Hotspot[] = [
     title: "Adaptive Scrutiny",
     headline: "Tier 0 gate → Tier 1 deep verification",
     body: "A cheap heuristic gate scores every response first. Only what clears the tenant's tier1_trigger pays for claim extraction, corpus verification and the full risk vector.",
-    metric: "1.71 ms p50 at the gate · 69.5% escalated to Tier 1",
+    metric: "Historical benchmark · 1.71 ms p50 at the gate · 69.5% escalated to Tier 1",
     metricSource: "bench/results/benchmark_results.json",
     position: [1.55, 1.35, 0.5],
     accent: "#00f0ff",

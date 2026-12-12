@@ -41,7 +41,7 @@ const api = "/api/platform";
 export default function DeveloperPage() {
   const [account, setAccount] = useState("");
   const [ready, setReady] = useState(false);
-  const [mode, setMode] = useState<"login" | "register" | "recover">("login");
+  const [mode, setMode] = useState<"login" | "activate" | "recover">("login");
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [selected, setSelected] = useState("");
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -110,6 +110,7 @@ export default function DeveloperPage() {
     setSecret(null);
     const result = await request<{email?: string; recovery_code?: string}>(`${api}/${mode}`, "POST", {
       email: data.get("email"), password: data.get("password"),
+      ...(mode === "activate" && {activation_code: data.get("activation")}),
       ...(mode === "recover" && {recovery_code: data.get("recovery")}),
     });
     if (result.recovery_code) {
@@ -145,16 +146,20 @@ export default function DeveloperPage() {
         <h2 className="font-semibold">{secret.label}</h2><code className="block break-all">{secret.value}</code>
         <button className={button} onClick={() => setSecret(null)}>Dismiss</button>
       </section>}
-      {!ready ? <p role="status">Checking session…</p> : !account ? <div className="max-w-md"><Panel title={mode === "login" ? "Sign in" : mode === "register" ? "Register" : "Recover account"}>
+      {!ready ? <p role="status">Checking session…</p> : !account ? <div className="max-w-md"><Panel title={mode === "login" ? "Sign in" : mode === "activate" ? "Activate account" : "Recover account"}>
         <form key={mode} onSubmit={event => submit(event, auth)} className="grid gap-3">
           <label className="grid min-w-0 max-w-full grid-cols-1 gap-1">Email<input className={input} name="email" type="email" autoComplete="username" required maxLength={254} /></label>
+          {mode === "activate" && <>
+            <p className="text-sm text-slate-300">Use the email and single-use code provided by your administrator. The code expires after 24 hours. Choose a password with at least 12 characters.</p>
+            <label className="grid min-w-0 gap-1">Activation code<input className={input} name="activation" type="password" required autoComplete="one-time-code" maxLength={43}/></label>
+          </>}
           {mode === "recover" && <label className="grid min-w-0 max-w-full grid-cols-1 gap-1">Recovery code<input className={input} name="recovery" required autoComplete="off" /></label>}
-          <label className="grid min-w-0 max-w-full grid-cols-1 gap-1">{mode === "recover" ? "New password" : "Password"}<input className={input} name="password" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={mode === "login" ? 1 : 12} maxLength={128} /></label>
-          <button className={button} disabled={busy}>{mode === "login" ? "Sign in" : mode === "register" ? "Create account" : "Reset password"}</button>
+          <label className="grid min-w-0 max-w-full grid-cols-1 gap-1">{mode !== "login" ? "New password" : "Password"}<input className={input} name="password" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={mode === "login" ? 1 : 12} maxLength={128} /></label>
+          <button className={button} disabled={busy}>{mode === "login" ? "Sign in" : mode === "activate" ? "Set password" : "Reset password"}</button>
         </form>
         <div className="flex flex-wrap gap-4 text-cyan-300">
           {mode !== "login" && <button onClick={() => setMode("login")}>Sign in</button>}
-          {mode !== "register" && <button onClick={() => setMode("register")}>Register</button>}
+          {mode !== "activate" && <button onClick={() => { setError(""); setNotice(""); setMode("activate"); }}>Activate account</button>}
           {mode !== "recover" && <button onClick={() => setMode("recover")}>Recover account</button>}
         </div>
       </Panel></div> : <>
@@ -290,7 +295,7 @@ export default function DeveloperPage() {
               <Governance report={detail.request.action?.governance}/>
               <p>{detail.request.action?.provider} · {detail.request.action?.model_used}</p>
               {detail.request.error && <p>{detail.request.error}</p>}
-              {detail.request.action?.usage && <p>Provider tokens · {detail.request.action.usage.total_tokens ?? "Unavailable"}</p>}
+              {detail.request.action?.usage && <p>Inference tokens · {detail.request.action.usage.total_tokens ?? "Unavailable"} total · {detail.request.action.usage.prompt_tokens ?? "—"} input · {detail.request.action.usage.completion_tokens ?? "—"} output</p>}
             </section>}
           </Panel>
         </div>}
