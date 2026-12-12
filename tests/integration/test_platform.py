@@ -64,10 +64,27 @@ def test_workspace_onboarding_and_isolation(tmp_path, monkeypatch):
         b_header = {"X-ControlPlane-Workspace": b}
         ep = f"/api/platform/workspaces/{a}"
         assert owner.post(f"{ep}/keys", json={"name": "missing CSRF", "scope": "inference"}).status_code == 403
-        assert owner.put(f"{ep}/provider", headers=CSRF,
-                         json={"api_key": "fixture-provider-key-12345"}).status_code == 200
+        credential = "AQ." + secrets.token_urlsafe(180)
+        with patch.dict(os.environ, {"CONTROLPLANE_PROVIDER_ENCRYPTION_KEY": "invalid"}):
+            unavailable = owner.put(f"{ep}/provider", headers=CSRF,
+                                    json={"api_key": "AQ." + "a" * 40})
+            assert unavailable.status_code == 503
+        assert not owner.get(f"{ep}/settings").json()["credential_configured"]
+        for sample in ("fixture-provider-key-12345", "AQ." + "a" * 40):
+            assert owner.put(f"{ep}/provider", headers=CSRF,
+                             json={"api_key": sample}).status_code == 200
+        saved = owner.put(f"{ep}/provider", headers=CSRF,
+                          json={"api_key": f"  {credential}\n"})
+        assert saved.status_code == 200 and saved.json() == {"credential_configured": True}
+        settings = owner.get(f"{ep}/settings")
+        assert settings.json()["credential_configured"] and credential not in settings.text
+        for invalid in (" ", "too-short", credential + " space", credential + "\r\nheader",
+                        "AQ." + "a" * 2046):
+            rejected = owner.put(f"{ep}/provider", headers=CSRF, json={"api_key": invalid})
+            assert rejected.status_code == 400 and credential not in rejected.text
+        assert outsider.put(f"{ep}/provider", headers=CSRF,
+                            json={"api_key": credential}).status_code == 403
         assert owner.put(f"{ep}/policy", headers=CSRF, json={"policy": "regulated_agent"}).status_code == 200
-        assert "fixture-provider" not in owner.get(f"{ep}/settings").text
         assert outsider.get(f"{ep}/settings").status_code == 403
         assert outsider.get("/api/events", headers=a_header).status_code == 403
         assert outsider.get("/api/events", headers=b_header, params={"tenant": a}).status_code == 403
@@ -83,7 +100,7 @@ def test_workspace_onboarding_and_isolation(tmp_path, monkeypatch):
         }).status_code == 403
         result = inference.post("/v1/chat/completions", json=BODY, headers=bearer)
         assert result.status_code == 200, result.text
-        assert calls == ["fixture-provider-key-12345"]
+        assert calls == [credential]
         item = result.json()["controlplane"]
         assert item["tenant_id"] == a and item["provider"] == "google_gemini"
         event = f"/api/events/{item['request_id']}"

@@ -172,7 +172,7 @@ class GeminiJudge:
 
 def sensitive(text):
     return quick_pii_scan(text) or bool(
-        re.search(r"\b(?:cp_live_|AIza)[\w-]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----", text)
+        re.search(r"\b(?:cp_live_|AIza)[\w-]{16,}|\bAQ\.[\w./+-]{17,}|-----BEGIN [A-Z ]*PRIVATE KEY-----", text)
     )
 
 

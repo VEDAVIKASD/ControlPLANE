@@ -1,5 +1,13 @@
 # Phase 3A · 12 December 2026
 
+## Workspace credential recovery · draft PR #5
+
+Private provisioning and single-use activation shipped on the branch at `62661eecf9f0680d6efbf556a725a094a51219b4` after `442426d`. This checkpoint supersedes the initial closed-preview notes below. The developer console now accepts dotted Gemini authorization keys through the existing manager-only encrypted credential endpoint. Saving the credential verifies storage locally. Google authentication still requires a subsequent authorized provider call.
+
+Use the latest READY deployment for `feature/governance-intelligence` on [PR #5](https://github.com/VEDAVIKASD/ControlPLANE/pull/5). Confirm its SHA at /healthz. The existing owner should sign in on /developer, choose Governance Owner, save the existing workspace key and confirm the configured status after refresh. Keep private onboarding, simulated public demonstrations and workspace-only access in place.
+
+Wait for owner confirmation before live calls. Phase 3A has a cumulative six-call ceiling including evaluator attempts and inference separately. The isolated `controlplane_governance` database on `br-autumn-shadow-b846y04h` recorded two synthetic requests, zero external inference and zero evaluator attempts at this checkpoint. Reconcile subsequent attempts and uncertain failures before spending any remaining budget. Verify required workspace evaluator binding, scoped evidence, contradiction, paraphrase and risky input, deterministic precedence and evaluator failure handling. Match separate usage and findings to Neon, verify Ed25519 independently and check a second workspace is denied. Preserve failures and stop on uncertain consumption. Keep the PR in draft.
+
 Review branch `feature/governance-intelligence` starts from the accepted PR #4 head `be7b520f0499d1560385345dd346f2f35fe9f1e4`. Existing PRs remain separate. [Source audit and architecture](GOVERNANCE_INTELLIGENCE.md) · [QA and benchmark](QA_REPORT.md).
 
 The opt-in gateway now records input risk, evidence-linked claim assessments and evaluator failures in the existing request commitment. The console, developer receipt and Gateway Demo read versioned findings. The public Preview offers eight recorded simulations. Its backend stays closed until authorized branch-only configuration is available. The isolated Neon database controlplane_governance has the existing ledger and developer schema. No historical migration or production action was performed.

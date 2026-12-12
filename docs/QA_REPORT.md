@@ -1,5 +1,13 @@
 # Phase 3A verification · 12 December 2026
 
+## Credential save regression · PR #5
+
+On `62661ee` Chromium submitted a populated password field to the local console API through the production-built developer form. The JSON api_key matched the synthetic input exactly. The API returned HTTP 400 and displayed “Enter a Gemini API key.” The manager check had succeeded. The previous full-match expression excluded periods and capped credentials at 200 characters before Fernet encryption. The owner's credential was never inspected.
+
+With the fix, the same flow returned 200, cleared the field and displayed configured status after reload. The local run used a disposable provisioned owner, SQLite and a temporary encryption key. Tests exercise legacy, dotted and longer values, trimming, malformed replacements, unavailable encryption, workspace isolation and forwarding only the normalized key to mocked transport. A credential-shaped prompt is blocked before remote evaluation.
+
+217 Python tests passed with one reported Starlette warning. Both Node receipt tests, showcase type checking, the Next.js production build and the Vite TypeScript production build passed. Preview metadata shows a branch-specific sensitive encryption setting. Its usability on the owner's workspace awaits a real save. No environment changes or live provider calls were made in this fix. The two previously persisted Phase 3A requests used the synthetic provider. Their remote evaluations were skipped, with zero attempts, zero evaluator tokens and zero failed findings. No live semantic result is established by these checks.
+
 [Source trace and operator notes](GOVERNANCE_INTELLIGENCE.md) · [Dataset](../bench/phase3/v1.tsv) · [Baseline](../bench/phase3/baseline.json) · [Local hybrid](../bench/phase3/hybrid.json)
 
 The accepted revision passed 199 Python tests before implementation. The final run passed 215 with one Starlette deprecation warning. Both Node receipt tests, showcase type checking and production build, Vite TypeScript and build passed. The new cases cover malformed structured output, invalid references, timeout, unavailable checks, mandatory precedence, pre-inference holds, scoped evidence, separate and shared customer connections, receipt signature, chain, persisted findings, cross-workspace denial, unavailable Preview and recorded-example parity. HTTP transport was simulated. No live model calls or paid infrastructure were used.

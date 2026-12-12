@@ -386,8 +386,12 @@ async def change_policy(tenant: str, data: PolicyAssignment, session: Session, a
 async def change_provider(tenant: str, data: ProviderSettings, session: Session, account: User):
     await membership(session, account, tenant, MANAGERS, lock=True)
     key = data.api_key.get_secret_value().strip()
-    if not re.fullmatch(r"[A-Za-z0-9_-]{20,200}", key):
+    if not key:
         raise HTTPException(400, "Enter a Gemini API key.")
+    # AI Studio authorization keys can include a dotted prefix and exceed the
+    # legacy length limit. Check the transport format without contacting Google.
+    if not re.fullmatch(r"[A-Za-z0-9_-]{20,200}|AQ\.[A-Za-z0-9_./+-]{17,2045}={0,2}", key):
+        raise HTTPException(400, "Paste the complete Gemini key without quotes or internal spaces.")
     ws = await session.get(Workspace, tenant)
     encrypted = encrypt_provider_key(tenant, key)
     if not secrets.compare_digest(decrypt_provider_key(tenant, encrypted), key):
