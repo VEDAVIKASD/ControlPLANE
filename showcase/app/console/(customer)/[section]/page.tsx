@@ -1,4 +1,5 @@
 "use client";
+import { Team, SettingsPage } from "@/customer/team";
 import { Keys, Integration } from "@/customer/credentials";
 import { Playground } from "@/customer/play";
 import { Reference } from "@/customer/reference";
@@ -25,6 +26,10 @@ export default function Page() {
       return <Playground />;
     case "api-reference":
       return <Reference />;
+    case "settings":
+      return <SettingsPage />;
+    case "team":
+      return <Team />;
     default:
       return notFound();
   }
