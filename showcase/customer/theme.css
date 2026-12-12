@@ -310,3 +310,90 @@
     padding: 10px;
   }
 }
+.cp .metrics strong {
+  font-size: clamp(20px, 2vw, 29px);
+  letter-spacing: -0.045em;
+}
+.cp .metrics .box {
+  gap: 4px;
+}
+.cp .stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cp .scroll {
+  overflow: auto;
+}
+.cp table {
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.cp td,
+.cp th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.cp td button {
+  font-family: var(--font-mono);
+  border: 0;
+  color: var(--brand);
+  padding: 0;
+}
+.cp tr:hover td {
+  background: var(--bg);
+}
+.cp .badge {
+  font-size: 11px;
+  letter-spacing: 0.035em;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 4px 7px;
+  border-radius: 6px;
+}
+.cp .ALLOW {
+  color: var(--ok);
+}
+.cp .MODIFY {
+  color: var(--brand);
+}
+.cp .BLOCK,
+.cp .ERROR {
+  color: var(--bad);
+}
+.cp .ESCALATE {
+  color: var(--warn);
+}
+.cp .track {
+  background: var(--bg);
+  height: 7px;
+  border-radius: 4px;
+  margin-top: 5px;
+}
+.cp .track > div {
+  height: 100%;
+  background: currentColor;
+  border-radius: 4px;
+}
+.cp .plot {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  overflow: auto;
+  flex: 1;
+  padding: 5px;
+}
+.cp .plot > div {
+  text-align: center;
+  min-width: 44px;
+  flex: 1;
+  font-size: 12px;
+}
+.cp .plot > div div {
+  background: var(--brand);
+  max-width: 50px;
+  margin: 4px auto;
+  border-radius: 5px 5px 0 0;
+}

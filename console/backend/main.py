@@ -50,6 +50,7 @@ from fastapi.responses import JSONResponse
 from gateway.preview import unbound_preview
 from gateway.access import hosted, principal
 from console.backend.platform import router as platform_router
+from console.backend.customer import router as customer_router
 from console.backend.workspace_scope import console_scope
 from ledger.receipt import sign_receipt, verification_key
 from ledger.audit import AuditLedger, AuditRecord, verify_chain
@@ -234,6 +235,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
     )
 
     app.include_router(platform_router)
+    app.include_router(customer_router)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
@@ -517,6 +519,8 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
 
     @app.post("/api/reviews")
     async def submit_review(request: Request, body: ReviewSubmission):
+        if request.headers.get("x-controlplane-workspace"):
+            raise HTTPException(403, "Use the workspace judgment endpoint.")
         scope = await console_scope(request, write=True)
         """Records a human reviewer's judgment on a past decision (Scene
         9). Looks up what was actually decided rather than trusting a
@@ -730,6 +734,8 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
         return {
             "request": {
                 "request_id": request_row.request_id,
+                "ledger_hash": request_row.hash,
+                "policy": request_row.policy_name,
                 "tenant_id": request_row.tenant_id,
                 "conversation_id": request_row.conversation_id,
                 "turn_id": request_row.turn_id,

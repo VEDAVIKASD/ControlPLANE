@@ -1,4 +1,5 @@
 "use client";
-export default function Overview() {
-  return <p>Workspace overview</p>;
+import { Summary } from "@/customer/overview";
+export default function Page() {
+  return <Summary />;
 }
