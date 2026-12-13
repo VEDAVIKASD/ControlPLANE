@@ -1,3 +1,13 @@
+# Phase 4C · Gate A authentication correction · 13 December 2026
+
+[Draft PR #9](https://github.com/VEDAVIKASD/ControlPLANE/pull/9) continues on `feature/governance-activation`. The [4c.3 candidate](https://controlplane-qmijoqo7c-tle-error.vercel.app/console) is deployment `dpl_A11XdXnBQiNZ7bJF8CASou9d8Cof` at `b3e0da842dab2634ebf5693f1d1be95fab21de0e`. Its Gate A startup checks passed. Both this candidate and the earlier 4c.1 Preview returned 503 for a bare anonymous audit request. The shared service authentication helper checked registry availability before checking for a credential.
+
+Local validation passed 385 Python tests, five Node tests, both frontend builds and TypeScript. The correction has not been deployed. Anonymous requests now receive a generic 401 on protected routes that reach the helper. A presented bearer credential still requires a functioning registry. Workspace authorization, local development mode and receipt contracts are unchanged. See the [validation record](QA_REPORT.md#phase-4c--gate-a-authentication-correction).
+
+**Review gate.** Keep automatic deployment disabled. A separately approved Preview is needed to confirm the corrected responses on Vercel. Keep Gate B paused. The prior seven-call budget is exhausted and live semantic CONTRADICTED remains outstanding. No merge, production change or Phase 5 work. Earlier checkpoints below describe their own revisions.
+
+---
+
 # Phase 4C · Final offline audit · 13 December 2026
 
 [Draft PR #9](https://github.com/VEDAVIKASD/ControlPLANE/pull/9) remains on feature/governance-activation against feature/customer-console-ux. [Security findings, regression results and approval plan](QA_REPORT.md) supersede the earlier status below. Review started from `5da9472236423fb47ee48f43bf6b19c403cb326a`. Engine 4c.3 is offline only. The pinned Preview still runs `80889ee4874156314b7794f901e1db12956de75b`. No deployments, provider calls, credential changes or hosted data mutations in this audit.

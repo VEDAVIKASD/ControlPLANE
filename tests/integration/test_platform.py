@@ -6,12 +6,12 @@ import time
 from unittest.mock import patch
 
 import httpx
-from gateway.platform_access import digest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
 from console.backend.main import create_app as console_app
 from gateway.main import create_app as gateway_app
+from gateway.platform_access import digest
 from gateway.providers.gemini import MODEL, GeminiProvider
 from tests.integration.test_gateway_roundtrip import _sqlite_engine
 
@@ -88,7 +88,7 @@ def test_workspace_onboarding_and_isolation(tmp_path, monkeypatch):
         assert outsider.get(f"{ep}/settings").status_code == 403
         assert outsider.get("/api/events", headers=a_header).status_code == 403
         assert outsider.get("/api/events", headers=b_header, params={"tenant": a}).status_code == 403
-        assert owner.get("/api/events").status_code in {401, 503}
+        assert owner.get("/api/events").status_code == 401
         key = owner.post(f"{ep}/keys", headers=CSRF, json={"name": "Application", "scope": "inference"}).json()
         audit = owner.post(f"{ep}/keys", headers=CSRF, json={"name": "Audit", "scope": "audit:read"}).json()
         bearer = {"Authorization": f"Bearer {key['key']}"}
@@ -156,9 +156,11 @@ def test_signed_receipt_binds_tenant_and_ledger_hash(monkeypatch):
     import base64
     import json
     from types import SimpleNamespace
+
     import pytest
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
     from ledger.receipt import sign_receipt
 
     key = Ed25519PrivateKey.generate()

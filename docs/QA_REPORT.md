@@ -1,3 +1,41 @@
+# Phase 4C · Gate A authentication correction
+
+## Hosted baseline before the correction
+
+Deployment `dpl_A11XdXnBQiNZ7bJF8CASou9d8Cof` served `b3e0da842dab2634ebf5693f1d1be95fab21de0e` (engine 4c.3). Both backend startup checks passed. The anonymous account route returned 401. Bare GET /api/events returned 503 on this candidate and on 80889ee. Both denied access before querying the ledger. The missing registry message exposed configuration state. The earlier read-only reconciliation confirmed unchanged digests for all 18 events and seven revisions, all 18 chain prefixes valid, and the same signing pin. No hosted state was read from Neon or changed as part of the local correction.
+
+## Local acceptance
+
+The hosted results above predate this change. The test matrix in `tests/integration/test_auth_responses.py` exercises FastAPI with local SQLite, fake transport and synthetic inputs. It covers all 13 console method/path combinations that reach shared service authentication on Preview, the three gateway routes and the separately gated demo seeder. Requests have valid bodies and required query fields. Framework validation and route-specific gates remain in force.
+
+| State | Expected behavior |
+| --- | --- |
+| Missing, empty, wrong scheme or whitespace-bearing bearer | 401 with `Authentication required.` and a Bearer challenge |
+| Unknown or removed service credential with functioning registry | 401 |
+| Bearer supplied with absent or malformed registry | 503 with `Authentication unavailable.` |
+| Authorized legacy reader | 200 for permitted policy and audit reads |
+| Reader writing or explicitly requesting a different tenant | 403 |
+| Authorized lookup of absent event or verification | 404 |
+| Scoped workspace session or API key | Existing membership, scope, tenant and revocation rules remain in force |
+| Local development without platform, hosted mode or registry | Existing unscoped local behavior retained |
+| Demo seeder | Hosted 403, explicitly enabled local route checks authorization |
+
+The workspace test now requires exactly 401 for a session without a workspace selection or service credential. Cross-workspace reads, revoked keys, temporary reader expiry, scoped receipt access and legacy playground verification remain covered. The separate Next.js demo receipt proxy needs a verification key to validate the browser grant. Its existing unavailable-verifier 503 and missing-grant 403 when configured remain intentional. No proxy or signed payload changes.
+
+Offline, the archived v1 signatures for events 14, 15 and 17 verified against the pinned public key and historical request, workspace, policy, decision and ledger hash. Changing each decision invalidated the signature. These checks used the historical evidence below without issuing receipts.
+
+## Regression results · 13 December 2026
+
+- `python -m pytest -q` passed 385 tests in 269.37 s, including nine new tests. The Starlette TestClient deprecation warning remains. The focused rerun passed 17 tests across platform, auth responses, recovery and temporary Preview readers.
+- All five Node tests passed across `showcase/customer/verification.test.mjs` and `showcase/lib/receipt-access.test.mjs`. Node emitted a module-type warning. The Next.js production build, showcase TypeScript check, Vite build and Ruff checks on the three changed Python files passed.
+- All inference transports in the new matrix were local doubles with zero dispatches. No new hosted testing, deployment, credential setup or external inference was performed.
+
+## Next review
+
+The correction has no hosted result yet. After separate approval, check the corrected Preview's provenance, preflights and anonymous responses, then repeat read-only preservation checks. Keep Gate B and Phase 5 paused.
+
+---
+
 # Phase 4C · Final offline engineering and security audit · 13 December 2026
 
 [Draft PR #9](https://github.com/VEDAVIKASD/ControlPLANE/pull/9) remains open for review. Audited the changes from `dfcc8d48668db35631bd54083e41f2fe1b56e0b0` through `5da9472236423fb47ee48f43bf6b19c403cb326a` and the relevant inherited request, identity, storage, provider and receipt paths. The local corrections advance the engine to 4c.3. The deployed Preview remains on 4c.1. The following sections preserve earlier evidence in chronological context. No hosted queries, database mutations, credential changes, deployments or model calls were part of this offline run.

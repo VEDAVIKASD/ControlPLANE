@@ -23,11 +23,12 @@ def principal(request: Request) -> Principal | None:
     registry = os.getenv("CONTROLPLANE_CREDENTIALS_JSON")
     if not registry and not hosted() and os.getenv("CONTROLPLANE_PLATFORM_ENABLED") != "1":
         return None
-    if not registry:
-        raise HTTPException(503, "Service credentials are not configured")
+    # Only a presented service credential needs the registry.
     scheme, _, token = request.headers.get("authorization", "").partition(" ")
-    if scheme.lower() != "bearer" or not token:
-        raise HTTPException(401, "Bearer credential required")
+    if scheme.lower() != "bearer" or not token or any(c.isspace() for c in token):
+        raise HTTPException(401, "Authentication required.", headers={"WWW-Authenticate": "Bearer"})
+    if not registry:
+        raise HTTPException(503, "Authentication unavailable.")
     try:
         digest = hashlib.sha256(token.encode()).hexdigest()
         entry = json.loads(registry).get(digest)
@@ -40,8 +41,8 @@ def principal(request: Request) -> Principal | None:
         if entry and entry["role"] in {"reader", "operator", "gateway", "playground"} and isinstance(entry["tenant"], str) and entry["tenant"]:
             return Principal(entry["tenant"], entry["role"])
     except (AttributeError, KeyError, TypeError, ValueError):
-        raise HTTPException(503, "Invalid service credential configuration") from None
-    raise HTTPException(401, "Invalid credential")
+        raise HTTPException(503, "Authentication unavailable.") from None
+    raise HTTPException(401, "Authentication required.", headers={"WWW-Authenticate": "Bearer"})
 
 
 def tenant_scope(request: Request, requested: str | None = None, *, write=False):
