@@ -31,14 +31,25 @@ def canonical(text):
 
 def fact(text):
     s = canonical(text)
+    # Opening times are comparable only for the same subject and day scope.
+    # A first visit or admission is a different predicate.
+    opening = re.fullmatch(
+        r"(.{1,100}?) (?:opens|begins service) at (?:exactly )?"
+        r"(noon|(?:0?[1-9]|1[0-2])(?::[0-5][0-9])? ?[ap]m)"
+        r"(?: on (weekdays|weekends))?",
+        s,
+    )
+    if opening:
+        subject, hour, scope = opening.groups()
+        value = "12pm" if hour == "noon" else hour.replace(" ", "").replace(":00", "").lstrip("0")
+        return (subject, "opens", scope), value
     match = re.fullmatch(
-        r"(.{1,100}?) (opens|begins service|starts|begins|closes|shuts|ends|finishes) at (\d{1,2}(?::\d\d)? ?[ap]m)",
+        r"(.{1,100}?) (starts|begins|closes|shuts|ends|finishes) at (\d{1,2}(?::\d\d)? ?[ap]m)",
         s,
     )
     if match:
         subject, verb, hour = match.groups()
         key = {
-            "begins service": "opens",
             "begins": "starts",
             "shuts": "closes",
             "finishes": "ends",

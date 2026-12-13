@@ -18,7 +18,7 @@ from gateway.platform_access import decrypt_provider_key
 from ledger.audit import AuditLedger, AuditRecord
 from ledger.platform_models import GovernanceRevision, Workspace
 
-ENGINE = "4c.1"
+ENGINE = "4c.2"
 
 
 class Permissions(Strict):

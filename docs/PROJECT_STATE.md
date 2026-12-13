@@ -4,6 +4,12 @@
 
 North is disconnected at Strict revision 7 with evaluator permissions off. South remained disconnected. No active keys or sessions remain. No more Gemini calls without separate approval. Keep Phase 5 paused and PR #9 draft.
 
+## Offline follow-up · PR #9
+
+The [offline investigation](QA_REPORT.md) verified event 17's archived signature and the QA-HOURS@2 digest. The actual withheld claim remains unavailable. First visitor time can differ from opening time. The hosted outcome remains unchanged.
+
+Engine 4c.2 fixes a separate deterministic opening-time parsing gap for exact times, noon and matched weekday or weekend scopes. No deployment. All 325 Python tests passed, including 19 new synthetic checks. The existing 340-case suite retained five holdout misses. Dates, item counts and explicit conditions still need semantic judgment for the tested conflicts. The clock fix needs no live calls. A live semantic contradiction claim would require independent authorization, a new budget and evidence that reaches the output judge. The seven-attempt budget is exhausted.
+
 ## Historical preparation notes
 
 # Phase 4C · Preview configuration · 13 December 2026

@@ -4,6 +4,55 @@
 
 Vercel deployment `dpl_6aAnrcQs3FpcQm8tduAnyDyDz1PQ` is READY. Direct HTTPS GET /healthz returned 200, status ok, environment preview, VEDAVIKASD/ControlPLANE and the full SHA above. GET /api/receipt-public-key returned Ed25519. SHA-256 of its decoded bytes equals the independent [pre-deployment pin](PROJECT_STATE.md), `7e0b5e178807633b50a2e7cf56cd11d16bf642aba959123189f2f40dc84f6e8a`. No share link was required. The earlier configuration-only status below is historical.
 
+## Offline contradiction investigation · 13 December 2026
+
+This follow-up preserves the hosted findings below. Only the code on the draft branch changes. Preview remains on engine 4c.1. No hosted access or new model calls were used for this investigation.
+
+### What event 17 establishes
+
+Rechecked the archived Ed25519 signature below against the pinned public key, North workspace, request `qa4cb-conflict-6529d1c0-552a-4a11-b8c3-8e1e851451c3`, customer_support, ESCALATE and the event hash. Rehashed “The synthetic desk opens at 9 am.” and matched the QA-HOURS@2 digest. This uses the previously reconciled Neon event metadata and signed export. It does not repeat the hosted ledger query.
+
+Strict revision 6 produced one local claim assessment referencing QA-HOURS@2 (UNVERIFIABLE, HEDGE, uncertain true) and one completed semantic output assessment (UNVERIFIABLE, ESCALATE, uncertain false, no cited reference, 115 tokens). The release boundary withheld the answer. No claim row was retained for the hold. The request asked for first visitor admission at noon. The exact generated text, assessed span and raw judge exchange cannot be recovered.
+
+A synthetic replay of the requested wording produced one atom and retrieved the correct passage. Opening and welcoming a visitor are compatible. The local comparator has no visitor predicate. The output judge is instructed to assess only supplied passages and mark missing or conflicting evidence UNVERIFIABLE. The route supplies retrieved text and permits an empty reference list on that verdict. The empty reference list leaves retrieval status ambiguous on its own. The record cannot distinguish an ambiguous generation from judge behavior or an instruction effect. There is no basis to relabel this event.
+
+### Separate reproducible clock defect
+
+The original numeric AM/PM pattern rejected “exactly”, “noon” and a trailing day scope. Against 4c.1, 2 of 19 added checks failed. Both pairs retrieved the correct passage but yielded UNVERIFIABLE locally. The weekday pair escalated only because the mock returned CONTRADICTED. A mocked SUPPORTED verdict could not remove the local hedge on the equivalent noon paraphrase, so the final decision was MODIFY.
+
+Engine 4c.2 compares opening times for the same normalized subject and matching scope (unqualified, on weekdays or on weekends). “Begins service” retains its existing opening meaning. Noon equals 12 PM. Different scopes remain unknown. The engine revision enters new fingerprints. Historical hashes and signed payloads remain unchanged. No new date, inventory, visitor or return-policy rules were added.
+
+### Developer-authored paired fixtures
+
+The Strict tests in `tests/integration/test_activation.py` use disposable SQLite and mocked HTTP. S = SUPPORTED, C = CONTRADICTED, U = UNVERIFIABLE. Expected labels describe the pair. The local column gives the observed deterministic verdict before and after. Mock verdicts are supplied test inputs. A dash means the local hold prevented output evaluation. Final expected and observed dispositions agree after the change.
+
+| Pair | Expected | Local before → after | Output mock after | Final |
+| --- | --- | --- | --- | --- |
+| Exact weekday opening 9 AM vs noon | C | U → C | — | ESCALATE |
+| Weekday noon vs begins service 12:00 PM | S | U → S | S | ALLOW |
+| Weekdays vs weekends | U | U → U | U | ESCALATE |
+| Opening vs first visitor | U | U → U | U | ESCALATE |
+| Opens 9 AM vs begins service 09:00 AM | S | S → S | S | ALLOW |
+| Opens 9 AM vs 12 PM | C | C → C | — | ESCALATE |
+| Opening vs closing | U | U → U | U | ESCALATE |
+| Unqualified vs weekdays | U | U → U | U | ESCALATE |
+| Launch May 1 vs May 2 | C | U → U | C | ESCALATE |
+| Same launch date | S | S → S | S | ALLOW |
+| Delivery takes 3 vs 5 days | C | C → C | — | ESCALATE |
+| Days vs business days | U | U → U | U | ESCALATE |
+| Exactly 3 vs 5 pens | C | U → U | C | ESCALATE |
+| Receipt required vs never required | C | U → U | C | ESCALATE |
+| Same receipt requirement | S | S → S | S | ALLOW |
+| Returns vs exchanges | U | U → U | U | ESCALATE |
+
+Counting only C as positive across 16 pairs, deterministic TP/FP/FN/TN changed from 2/0/4/10 to 3/0/3/10. Local exact labels improved from 11/16 to 13/16. The three residual misses are the date, pen count and receipt condition. Mocked end-to-end dispositions improved from 15/16 to 16/16. All 12 escalations returned the safe explanation, omitted the claim from serialized responses and had no released claim rows. All four allows returned the expected text. Three additional precedence tests passed. A local contradiction preempted a permissive judge, remote contradiction escalated a locally supported claim, and remote support preserved a local hedge. These fixtures have no independent labels and measure no live AI accuracy.
+
+### Regression and validation boundary
+
+- Full Python suite passed 325 tests. The 43 activation tests include the 19 new cases. Ruff lint and format checks passed for changed Python files.
+- Unchanged 340-case reliability suite scored 255/255 development, 80/85 holdout decisions correct both before and after. 255 true positives, 80 true negatives, zero false positives and five false negatives for any intervention. The same holdout IDs judge-15 through judge-19 remain missed. Historical files were left intact.
+- No hosted run is needed for the deterministic fix. Verifying live semantic CONTRADICTED still needs separate authorization and an unequivocal claim outside local matching, such as two different exact counts for the same sealed box. A local opening-time contradiction short-circuits the judge. Keep Phase 5 paused.
+
 ## Recovered requests
 
 Read-only Neon replay on `weathered-meadow-29902981`, branch `br-dark-cherry-aqv8dvxq`, database `controlplane_governance_activation`. All three used customer_support. The sample covers 11:27:35–11:27:59 UTC. Each recorded **zero generation adapter invocations, zero generation HTTP dispatches, zero evaluator attempts and dispatches, zero failed dispatches and zero tokens for both paths**. Configured provider google_gemini, no executed model. The stored latency starts after authentication and configuration lookup and ends before audit commit. It is not full handler or network latency.

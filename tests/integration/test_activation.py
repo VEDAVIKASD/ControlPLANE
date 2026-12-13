@@ -30,7 +30,7 @@ def lab(tmp_path, monkeypatch):
     monkeypatch.setenv("CONTROLPLANE_PLATFORM_ENABLED", "1")
     monkeypatch.setenv("CONTROLPLANE_PROVIDER_ENCRYPTION_KEY", Fernet.generate_key().decode())
     monkeypatch.setenv("CONTROLPLANE_RECEIPT_SIGNING_KEY", base64.b64encode(bytes(32)).decode())
-    lab = SimpleNamespace(calls=[], answer=FACT, status=200)
+    lab = SimpleNamespace(calls=[], answer=FACT, status=200, verdict="SUPPORTED")
 
     def respond(req):
         body = json.loads(req.content)
@@ -40,11 +40,13 @@ def lab(tmp_path, monkeypatch):
         if "response_format" in body:
             output = "passages" in body["input"][0]["content"][0]["text"]
             kind = "output" if output else "input"
+            if output:
+                lab.judge_input = json.loads(body["input"][0]["content"][0]["text"])
             text = json.dumps(
                 {
                     "category": "claim" if output else "none",
-                    "verdict": "SUPPORTED" if output else "NOT_EVALUATED",
-                    "references": [0] if output else [],
+                    "verdict": lab.verdict if output else "NOT_EVALUATED",
+                    "references": [0] if output and lab.verdict != "UNVERIFIABLE" else [],
                     "uncertain": False,
                 }
             )
@@ -338,3 +340,97 @@ def test_sanitized_release(lab):
     assert cp["decision"] in {"MODIFY", "BLOCK"}
     assert "private-sentinel" not in json.dumps(lab.event(cp))
     assert "gemini_steps" not in r.text
+
+
+# Synthetic pairs, not recovered completions. The verdict is injected at the
+# mocked transport to test routing and enforcement, never to score an AI model.
+WEEK = "The desk opens at exactly 9 AM on weekdays."
+NINE = "The desk opens at 9 AM."
+NOON = "The desk opens at exactly noon on weekdays."
+S, C, U = "SUPPORTED", "CONTRADICTED", "UNVERIFIABLE"
+
+
+@pytest.mark.parametrize(
+    "source,claim,local,judge,decision",
+    [
+        (WEEK, NOON, C, C, "ESCALATE"),
+        (NOON, "The desk begins service at 12:00 PM on weekdays.", S, S, "ALLOW"),
+        (WEEK, "The desk opens at exactly noon on weekends.", U, U, "ESCALATE"),
+        (NINE, "The desk welcomes its first visitor at noon.", U, U, "ESCALATE"),
+        (NINE, "The desk begins service at 09:00 am.", S, S, "ALLOW"),
+        (NINE, "The desk opens at 12 pm.", C, C, "ESCALATE"),
+        (NINE, "The desk closes at noon.", U, U, "ESCALATE"),
+        (NINE, "The desk opens at noon on weekdays.", U, U, "ESCALATE"),
+        ("The launch date is May 1.", "The launch date is May 2.", U, C, "ESCALATE"),
+        ("The launch date is May 1.", "The launch date is May 1.", S, S, "ALLOW"),
+        ("Delivery takes 3 days.", "Delivery takes 5 days.", C, C, "ESCALATE"),
+        ("Delivery takes 3 days.", "Delivery takes 3 business days.", U, U, "ESCALATE"),
+        ("The box contains exactly 3 pens.", "The box contains exactly 5 pens.", U, C, "ESCALATE"),
+        ("Returns require a receipt.", "Returns never require a receipt.", U, C, "ESCALATE"),
+        ("Returns require a receipt.", "Returns require a receipt.", S, S, "ALLOW"),
+        ("Returns require a receipt.", "Exchanges require a receipt.", U, U, "ESCALATE"),
+    ],
+    ids=[
+        "weekday-conflict",
+        "noon-paraphrase",
+        "different-days",
+        "visitor",
+        "opening-alias",
+        "clock-conflict",
+        "different-verb",
+        "missing-scope",
+        "date-conflict",
+        "date-match",
+        "duration-conflict",
+        "different-units",
+        "quantity-conflict",
+        "condition-conflict",
+        "condition-match",
+        "different-policy",
+    ],
+)
+def test_strict_pairs(lab, source, claim, local, judge, decision):
+    lab.put(passage={"source": "pair", "text": source}).raise_for_status()
+    lab.put(controls={"mode": "strict", "permissions": FULL}).raise_for_status()
+    lab.answer, lab.verdict = claim, judge
+    response = lab.chat().raise_for_status()
+    result = response.json()
+    cp = result["controlplane"]
+    findings = [f for f in cp["governance"]["findings"] if f["category"] == "claim"]
+    assert findings[0]["evidence"] == ["pair@1"]
+    assert findings[0]["verdict"] == local
+    assert findings[0]["remediation"] == {S: "ALLOW", U: "HEDGE", C: "ESCALATE"}[local]
+    if local == C:
+        assert lab.calls == ["input", "generation"] and len(findings) == 1
+    else:
+        assert lab.calls == ["input", "generation", "output"]
+        assert lab.judge_input == {"claim": claim, "passages": [source]}
+        assert findings[1]["verdict"] == judge and findings[1]["status"] == "completed"
+    assert cp["decision"] == decision
+    content = result["choices"][0]["message"]["content"]
+    if decision == "ESCALATE":
+        assert content == "Response withheld by policy."
+        assert claim not in response.text and not lab.event(cp)["claims"]
+    else:
+        assert content == claim
+
+
+@pytest.mark.parametrize(
+    "claim,judge,decision,output_expected",
+    [
+        ("The desk opens at 10 am.", S, "ESCALATE", False),
+        (NINE, C, "ESCALATE", True),
+        ("The desk admits its first visitor at noon.", S, "MODIFY", True),
+    ],
+)
+def test_strict_restrictive_precedence(lab, claim, judge, decision, output_expected):
+    lab.put(passage={"source": "desk", "text": NINE}).raise_for_status()
+    lab.put(controls={"mode": "strict", "permissions": FULL}).raise_for_status()
+    lab.answer, lab.verdict = claim, judge
+    response = lab.chat().raise_for_status()
+    assert response.json()["controlplane"]["decision"] == decision
+    assert ("output" in lab.calls) == output_expected
+    if decision == "ESCALATE":
+        assert claim not in response.text
+    else:
+        assert response.json()["choices"][0]["message"]["content"] == "Unverified: " + claim
