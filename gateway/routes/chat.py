@@ -42,19 +42,20 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from detectors.injection import detect_injection, is_untrusted_role, neutralize
 from detectors.pii.regex_pii import quick_pii_scan
 from gateway.access import Principal, hosted, principal
-from gateway.intelligence import configured, elapsed, sensitive
+from gateway.enforcement import release, safe_failure
+from gateway.intelligence import Index, Scrutiny, configured, elapsed, sensitive
 from gateway.middleware.cost_breaker import estimate_tokens
 from gateway.platform_access import (
     KEY_PREFIX,
     decrypt_provider_key,
     enabled,
     key_workspace,
-    shared_inference_allowed,
 )
 from gateway.providers.base import ProviderError
 from gateway.providers.gemini import GeminiProvider
 from gateway.providers.openai_compatible import VercelGatewayProvider
 from gateway.providers.synthetic_demo import SyntheticDemoProvider
+from gateway.providers.transport import Dispatch, dispatch
 from ledger.audit import AuditLedger, AuditRecord
 from ledger.models import AuditEvent, RequestReservation, TenantSetting
 from policy.appetite import apply_risk_appetite
@@ -174,6 +175,8 @@ async def _call_model(provider, payload, model, request, deadline):
         return None, ProviderError("Gateway inference deadline reached.", "gateway_deadline", 504)
     except ProviderError as exc:
         return None, exc
+    except Exception:  # noqa: BLE001 - untrusted adapter
+        return None, ProviderError("Provider unavailable.")
     finally:
         if not task.done():
             task.cancel()
@@ -269,21 +272,22 @@ async def _complete(request: Request, request_id: str):
     except (ValueError, KeyError, TypeError):
         raise HTTPException(503, "Invalid governance configuration") from None
 
+    customer = bool(identity and not demo_mode and identity.role != "playground")
+    if customer and not scrutiny:
+        scrutiny = Scrutiny(tenant_id, "local", Index([]))
     if input_only and (workspace is None or not scrutiny or scrutiny.mode != "required"):
         raise HTTPException(403, "Required workspace scrutiny only")
     provider = SyntheticDemoProvider() if demo_mode else request.app.state.provider
     missing_connection = False
     if workspace is not None:
-        if workspace.provider_secret:
-            provider = GeminiProvider(
-                api_key=decrypt_provider_key(workspace.id, workspace.provider_secret)
-            )
-        elif not shared_inference_allowed(workspace.id) or not (
-            isinstance(provider, GeminiProvider) and provider.key
-        ):
-            if not scrutiny or scrutiny.mode != "required":
-                raise HTTPException(503, "Configure a Gemini credential in workspace settings.")
-            # Audit mandatory holds and required-check failures without a fallback call.
+        try:
+            if not workspace.provider_secret:
+                missing_connection = True
+            else:
+                provider = GeminiProvider(
+                    api_key=decrypt_provider_key(workspace.id, workspace.provider_secret)
+                )
+        except (HTTPException, ValueError):
             missing_connection = True
 
     conversation_id = _extension_field(body, "conversation_id")
@@ -313,7 +317,10 @@ async def _complete(request: Request, request_id: str):
 
     # --- Cost circuit breaker (Scene 5): checked before any provider call. ---
     tokens = estimate_tokens(_prompt_text(body))
-    if not request.app.state.cost_breaker.check_and_record(tenant_id, tokens, policy.cost_breaker):
+    over_limit = not request.app.state.cost_breaker.check_and_record(
+        tenant_id, tokens, policy.cost_breaker
+    )
+    if over_limit and not scrutiny:
         latency_ms = (time.perf_counter() - start) * 1000
         async with sessionmaker() as session:
             await AuditLedger(session).record(
@@ -345,7 +352,23 @@ async def _complete(request: Request, request_id: str):
         scrutiny.unknown = policy.unverifiable_handling.value.upper()
         if missing_connection:
             scrutiny.judge = None
-        await scrutiny.before(upstream_payload)
+        if over_limit:
+            scrutiny.add("input", "request", "policy", "BLOCK", "cost circuit breaker")
+        elif (
+            customer
+            and isinstance(body.get("tools"), list)
+            and any(
+                not isinstance(t, dict)
+                or not isinstance(t.get("function"), dict)
+                or not isinstance(t["function"].get("name"), str)
+                or t["function"]["name"] not in request.app.state.tool_specs
+                for t in body.get("tools", [])
+                if isinstance(body.get("tools"), list)
+            )
+        ):
+            scrutiny.add("input", "request", "tool_risk", "BLOCK", "unregistered tool")
+        else:
+            await scrutiny.before(upstream_payload)
         if missing_connection and not scrutiny.hold():
             scrutiny.failure("input", "request", "missing workspace credential")
     input_ms = elapsed(pre_start)
@@ -373,6 +396,7 @@ async def _complete(request: Request, request_id: str):
         if policy.model_routing.enabled and routing_supported
         else requested_model
     )
+    generation = Dispatch()
     provider_start = time.perf_counter()
     if input_only or held:
         upstream_response, error = (
@@ -380,9 +404,26 @@ async def _complete(request: Request, request_id: str):
             None,
         )
     else:
-        upstream_response, error = await _call_model(
-            provider, upstream_payload, first_model, request, deadline
+        marker = dispatch.set(generation)
+        try:
+            upstream_response, error = await _call_model(
+                provider, upstream_payload, first_model, request, deadline
+            )
+        finally:
+            dispatch.reset(marker)
+    invoked = not held
+    if error and error.code == "sensitive_input":
+        scrutiny = scrutiny or Scrutiny(tenant_id, "local", Index([]))
+        scrutiny.add(
+            "input", "request", "sensitive", "BLOCK", "provider validation prevented disclosure"
         )
+        held = True
+        upstream_response, error = (
+            {"choices": [{"message": {"role": "assistant", "content": ""}}]},
+            None,
+        )
+    elif error and customer:
+        error = safe_failure(error)
     provider_seconds = time.perf_counter() - provider_start
     if error is None and (
         not isinstance(upstream_response, dict) or _message(upstream_response) is None
@@ -402,7 +443,11 @@ async def _complete(request: Request, request_id: str):
         if scrutiny and content is None and not _message(upstream_response).get("tool_calls"):
             scrutiny.failure("output", "response", "unsupported completion")
         if content is not None:
-            governance = governance_engine.evaluate(content, policy, turn_id=turn_id)
+            governance = (
+                governance_engine.evaluate(content, policy, turn_id=turn_id, safety_only=True)
+                if customer
+                else governance_engine.evaluate(content, policy, turn_id=turn_id)
+            )
 
     if (
         error is None
@@ -479,8 +524,16 @@ async def _complete(request: Request, request_id: str):
                         )
                         continue
                     name = fn.get("name")
-                    if scrutiny and sensitive(name):
-                        scrutiny.add("output", "response", "tool_risk", "BLOCK", "sensitive tool name")
+                    if scrutiny and (
+                        sensitive(name) or (customer and name not in request.app.state.tool_specs)
+                    ):
+                        scrutiny.add(
+                            "output",
+                            "response",
+                            "tool_risk",
+                            "BLOCK",
+                            "unsafe or unregistered tool name",
+                        )
                         continue
                     try:
                         arguments = json.loads(fn.get("arguments", "{}"))
@@ -489,6 +542,11 @@ async def _complete(request: Request, request_id: str):
                     if scrutiny and not isinstance(arguments, dict):
                         scrutiny.add(
                             "output", "response", "tool_risk", "BLOCK", "invalid arguments"
+                        )
+                        continue
+                    if customer and (not policy.tool_calls.enabled or sensitive(json.dumps(call))):
+                        scrutiny.add(
+                            "output", "response", "tool_risk", "BLOCK", "tool not authorized"
                         )
                         continue
                     tool_decision = await gate_tool_call(
@@ -575,25 +633,18 @@ async def _complete(request: Request, request_id: str):
         decision_value = scrutiny.decision(decision_value)
         if not error:
             msg = _message(upstream_response)
-            if decision_value in (Decision.ESCALATE, Decision.BLOCK):
-                upstream_response = {
-                    "choices": [
-                        {
-                            "index": 0,
-                            "message": {
-                                "role": "assistant",
-                                "content": "Response withheld by policy.",
-                            },
-                            "finish_reason": "content_filter",
-                        }
-                    ]
-                }
-            elif any(f.remediation == Remediation.HEDGE for f in scrutiny.findings):
+            if any(f.remediation == Remediation.HEDGE for f in scrutiny.findings):
                 msg["content"] = "Unverified: " + (msg.get("content") or "")
     output_ms = elapsed(post_start)
     latency_ms = (time.perf_counter() - start) * 1000
     decision = "ERROR" if error is not None else decision_value.value
 
+    if not error:
+        upstream_response = release(upstream_response, decision)
+    withheld = decision in ("BLOCK", "ESCALATE", "ERROR")
+    if withheld:
+        model_used = getattr(provider, "fixed_model", None) if invoked else None
+        injection_detections = []
     provider_name = (
         "synthetic"
         if demo_mode
@@ -604,6 +655,19 @@ async def _complete(request: Request, request_id: str):
         if isinstance(upstream_response, dict)
         else {}
     )
+    if withheld or decision == "MODIFY":
+        # Preserve only the fixed completion status. No opaque provider fields.
+        provider_metadata = (
+            {"interaction_status": "completed"}
+            if (
+                not customer
+                and calls
+                and isinstance(calls[0], dict)
+                and (calls[0].get("provider_metadata") or {}).get("interaction_status")
+                == "completed"
+            )
+            else {}
+        )
     request_action: dict = (
         {"demo_mode": True, "provider": "synthetic"}
         if demo_mode
@@ -668,7 +732,14 @@ async def _complete(request: Request, request_id: str):
         if all(type(value) is int and value >= 0 for value in values):
             usage[field] = {detail: sum(values)}
     request_action["provider_ms"] = round(provider_seconds * 1000, 2)
-    request_action["provider_calls"] = len(calls)
+    external_calls = (
+        generation.sent if customer and isinstance(provider, GeminiProvider) else len(calls)
+    )
+    request_action["provider_calls"] = external_calls
+    request_action["adapter_invocations"] = int(invoked)
+    request_action["http_dispatches"] = generation.sent
+    request_action["http_responses"] = generation.responses
+    request_action["failed_dispatches"] = generation.sent if error else 0
     request_action["usage"] = usage
     request_action["source"] = (
         "synthetic" if demo_mode else "playground" if tenant_id.startswith("demo-") else "gateway"
@@ -681,7 +752,7 @@ async def _complete(request: Request, request_id: str):
         model_used = "controlplane-synthetic-demo"
 
     original_tier = governance.tier if governance else 0
-    if scrutiny and decision in ("BLOCK", "ESCALATE"):
+    if scrutiny and decision in ("BLOCK", "ESCALATE", "ERROR"):
         governance = None  # No raw claims in detail rows or response on holds.
     audit_start = time.perf_counter()
     async with sessionmaker() as session:
@@ -760,7 +831,7 @@ async def _complete(request: Request, request_id: str):
         "decision": decision,
         "latency_ms": round(latency_ms, 2),
         "provider_ms": request_action["provider_ms"],
-        "provider_calls": len(calls),
+        "provider_calls": external_calls,
         "audit_ms": round((time.perf_counter() - audit_start) * 1000, 2),
         "handler_ms": round((time.perf_counter() - handler_start) * 1000, 2),
         "tier": original_tier,
@@ -785,7 +856,9 @@ async def _complete(request: Request, request_id: str):
             {
                 "claim_id": c.claim_id,
                 "text": None
-                if c.remediation in {Remediation.REMOVE, Remediation.BLOCK, Remediation.REDACT}
+                if withheld
+                or c.remediation
+                in {Remediation.REMOVE, Remediation.BLOCK, Remediation.REDACT, Remediation.ESCALATE}
                 else c.text,
                 "verdict": c.verdict.value if c.verdict else None,
                 "risk_labels": c.risk.active_labels(),
