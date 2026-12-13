@@ -26,13 +26,27 @@ The 12-row prefix contains four onboarding, five governance_edit and three reque
 
 North approved QA-HOURS v1 at revision 2 (SHA-256 `46140f02e39209f625144b67c8655af1119755856582e720e8fa050fa636627c`) and v2 at revision 3 (`2341311bb13a0fda1eecfc265fb73be87e4a9572045961be1e4f261d55bf00ef`). Events 10 and 12 bind v2. Event 9 binds South's empty manifest. These checks establish workspace-specific configuration selection. Evidence retrieval and both output checks were skipped on all three. No claim comparison, evidence transmission or distinct business-policy outcome was demonstrated.
 
-The receipt service signs on authenticated read. Neon stores the event hash and signer availability, not a copy of the Ed25519 signature. Vercel logs show earlier verification GETs for events 9 and 10 but contain no signed bodies. The anonymous event 9 probe returned 503 (service credentials not configured) and no receipt. This is the service-credential path, not a workspace authorization test. Prior signed exports were unavailable in the resumed workspace. **Independent signature verification, tamper rejection and cross-tenant receipt denial remain pending.** Compare v1 payload request_id, workspace_id, policy, decision and ledger_hash with the exact Neon event. The fingerprint and evidence manifest are committed through the hash, not individual signed fields.
+### Gate A passed · authenticated receipt export
 
-## Acceptance gate
+Two temporary audit:read grants used the existing owner memberships of North and South. Only digests were stored. Authenticated HTTPS returned 200 for all three own-workspace verification reads. The endpoint signs on read. The following public Ed25519 signatures were observed on export. Each verified independently against the pinned key above. Appending one space to each payload invalidated its signature.
 
-The Phase 3B analyzer, tenant index and semantic routing are wired into the customer path. Semantic input was disabled, skipped and unavailable respectively. The remote-v1 label represents a failed prerequisite. No AI judgment occurred. The configured judge implementation would identify itself as `google_gemini/gemini-3.5-flash-lite/judge-v1`. Neither QA workspace had a connected provider secret or active key at takeover. No platform sessions remained. All three permissions were false in the request snapshots. No Phase 4B credentials were reused.
+| Event | Signature (base64) |
+| --- | --- |
+| 9 | `gk5CcQVHa6H3EbJHS2fzJHhyKD9YCVbox7GJzF1/Mv0aigCOVyomN7oyIC+DhA5LGF/qKT/bBYfyTqyeNQsfBQ==` |
+| 10 | `JYlDbNOVx35OyuGYGCMUJx7zIWgB9OTz1eT2Y/mN9LnHkTVFy40c04DcPk/zPo+ERzWYr+87ffnLqUkvAcTSAw==` |
+| 12 | `/E5oBm8dmNDpPrb+5IkSm8YJsN6cl8nJzwlkS6QQokNVyaFseL6C1EM+VnhGZKo0KNLaSLg3KHoDtAIQ7GI+DQ==` |
 
-Live input risk detection, governed generation, supported and contradictory output, and cross-workspace evidence behavior remain open. Use only the isolated QA tenants with explicit evaluator consent, a billing-disabled provider connection, scoped access and a separately authorized budget. Count each generation and evaluation dispatch individually. No additional hosted inference or semantic calls, no deployment and no changes to production. Keep PR #9 draft and Phase 5 paused.
+Each signed v1 payload exactly matched compact, sorted JSON reconstructed from Neon with version, request_id, workspace_id, policy, decision and ledger_hash. The signed ledger hash binds the policy fingerprint and evidence manifest indirectly. All 12 event rows and five governance revisions were unchanged on reread.
+
+For each of the three IDs, the opposite reader received 404 and explicit foreign workspace selection received 403. Anonymous workspace-header requests returned 401. Bare anonymous requests reached the unconfigured service credential path and returned 503. All denials withheld receipts and decision fields. Both readers were revoked and each returned 401 on reuse. Neon confirmed two revoked test readers, zero active keys and zero sessions.
+
+## Gate B stopped before dispatch
+
+Neither QA workspace had a provider connection. No dedicated synthetic Gemini project with verifiable disabled billing was identified. No inference grant, provider connection or consent change was made. Zero of seven authorized attempts used, including failures and retries. No new inference request or token measurement exists.
+
+The Phase 3B analyzer, tenant index and semantic routing are wired into the customer path. Semantic input was disabled, skipped and unavailable respectively. The remote-v1 label records a failed prerequisite. No AI judgment occurred. The configured judge would identify itself as `google_gemini/gemini-3.5-flash-lite/judge-v1`. All three evaluator permissions were false in the request snapshots.
+
+Live input risk detection, governed generation, supported and contradictory output and cross-workspace evidence behavior remain open. Resume only with a verified billing-disabled QA project, private workspace connection, named member, explicit evaluation consent and a worst-case dispatch bound within the combined seven attempts. No deployment or Phase 4B changes. Keep PR #9 draft and Phase 5 paused.
 
 ---
 
