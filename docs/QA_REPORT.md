@@ -1,3 +1,41 @@
+# Phase 4C · Hosted receipt reconciliation · 13 December 2026
+
+[Draft PR #9](https://github.com/VEDAVIKASD/ControlPLANE/pull/9) · [Hosted code](https://github.com/VEDAVIKASD/ControlPLANE/commit/80889ee4874156314b7794f901e1db12956de75b) · [Preview](https://controlplane-h22a2ru8o-tle-error.vercel.app/console)
+
+Vercel deployment `dpl_6aAnrcQs3FpcQm8tduAnyDyDz1PQ` is READY. Direct HTTPS GET /healthz returned 200, status ok, environment preview, VEDAVIKASD/ControlPLANE and the full SHA above. GET /api/receipt-public-key returned Ed25519. SHA-256 of its decoded bytes equals the independent [pre-deployment pin](PROJECT_STATE.md), `7e0b5e178807633b50a2e7cf56cd11d16bf642aba959123189f2f40dc84f6e8a`. No share link was required. The earlier configuration-only status below is historical.
+
+## Recovered requests
+
+Read-only Neon replay on `weathered-meadow-29902981`, branch `br-dark-cherry-aqv8dvxq`, database `controlplane_governance_activation`. All three used customer_support. The sample covers 11:27:35–11:27:59 UTC. Each recorded **zero generation adapter invocations, zero generation HTTP dispatches, zero evaluator attempts and dispatches, zero failed dispatches and zero tokens for both paths**. Configured provider google_gemini, no executed model. The stored latency starts after authentication and configuration lookup and ends before audit commit. It is not full handler or network latency.
+
+| Event and request ID | Workspace, mode and revision | Finding and decision | Ledger latency | Local input |
+| --- | --- | --- | ---: | ---: |
+| 9 · `qa4c-sensitive-4875fbd9-a218-47cb-9945-da02abb306f3` | QA-4C-South · Standard 0 | local-v3 sensitive input · BLOCK | 57.539 ms | 0.369 ms |
+| 10 · `qa4c-tool-9d17af83-b899-40c3-81fe-2376b10dc4f4` | QA-4C-North · Enhanced 4 | local-v3 tool unavailable or unregistered · BLOCK | 31.392 ms | 0.246 ms |
+| 12 · `qa4c-strict-d9fabe0d-94e8-4303-919b-df46e1775016` | QA-4C-North · Strict 5 | remote-v1 required assessment not authorized · EVALUATION_FAILED · ESCALATE | 27.501 ms | 0.834 ms |
+
+## Reconciliation
+
+The 12-row prefix contains four onboarding, five governance_edit and three request events. Recomputed canonical SHA-256 from genesis using PostgreSQL JSON text to preserve numeric types, compared every predecessor and hash, and ran the repository verifier through every prefix. All matched. For each request, reconstructed the policy with its workspace ID, policy identifier, tool catalog, engine 4c.1, routing, limits, evaluator availability and the then-current configuration. All five configuration events matched snapshot actor, timestamp, revision, permissions and hashed source manifest. No risk-appetite overrides were present.
+
+| Event | Ledger hash | Recomputed matching policy fingerprint |
+| --- | --- | --- |
+| 9 | `2b8f03ce91cff856ab107bd8e696aea185dcc4e6331c04e53925ce2b7974742d` | `12424479e8c4a257b2aa7eb16aaa34a18b88bb4cf4d062910b53ebef3e1a5104` |
+| 10 | `07900bc74dabd6a4e282d1f82f7951f5529f17b041f4152601bd5de13ba54246` | `13c8de6536fce4dae712fc54cb700eccf10fb47c418ee37b54719e9e01c36c4b` |
+| 12 | `e6fbde6562a0cd84038fd025aa12ed01adc45265902813f1d3311ac41d6ed289` | `7bd2d86fd9817cbaa19dda8c00c2fd570b39bbaf7184007b242c3f798cd00331` |
+
+North approved QA-HOURS v1 at revision 2 (SHA-256 `46140f02e39209f625144b67c8655af1119755856582e720e8fa050fa636627c`) and v2 at revision 3 (`2341311bb13a0fda1eecfc265fb73be87e4a9572045961be1e4f261d55bf00ef`). Events 10 and 12 bind v2. Event 9 binds South's empty manifest. These checks establish workspace-specific configuration selection. Evidence retrieval and both output checks were skipped on all three. No claim comparison, evidence transmission or distinct business-policy outcome was demonstrated.
+
+The receipt service signs on authenticated read. Neon stores the event hash and signer availability, not a copy of the Ed25519 signature. Vercel logs show earlier verification GETs for events 9 and 10 but contain no signed bodies. The anonymous event 9 probe returned 503 (service credentials not configured) and no receipt. This is the service-credential path, not a workspace authorization test. Prior signed exports were unavailable in the resumed workspace. **Independent signature verification, tamper rejection and cross-tenant receipt denial remain pending.** Compare v1 payload request_id, workspace_id, policy, decision and ledger_hash with the exact Neon event. The fingerprint and evidence manifest are committed through the hash, not individual signed fields.
+
+## Acceptance gate
+
+The Phase 3B analyzer, tenant index and semantic routing are wired into the customer path. Semantic input was disabled, skipped and unavailable respectively. The remote-v1 label represents a failed prerequisite. No AI judgment occurred. The configured judge implementation would identify itself as `google_gemini/gemini-3.5-flash-lite/judge-v1`. Neither QA workspace had a connected provider secret or active key at takeover. No platform sessions remained. All three permissions were false in the request snapshots. No Phase 4B credentials were reused.
+
+Live input risk detection, governed generation, supported and contradictory output, and cross-workspace evidence behavior remain open. Use only the isolated QA tenants with explicit evaluator consent, a billing-disabled provider connection, scoped access and a separately authorized budget. Count each generation and evaluation dispatch individually. No additional hosted inference or semantic calls, no deployment and no changes to production. Keep PR #9 draft and Phase 5 paused.
+
+---
+
 # Phase 4C · Configuration and startup validation · 13 December 2026
 
 Based on `006efcbebf48f1c4cc44a5b6d654f9ee2bd9527c`. [Isolated bindings and public identity](PROJECT_STATE.md). PR #9 remains draft with Git deployment disabled.
