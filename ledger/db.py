@@ -10,6 +10,7 @@ Both are exercised through the same ledger.models.Base metadata.
 from __future__ import annotations
 
 import os
+import ssl as tls
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -25,9 +26,8 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from gateway.access import hosted
-from ledger.models import Base
 from ledger import platform_models as _platform_models  # noqa: F401
-
+from ledger.models import Base
 
 _ROOT = Path(__file__).resolve().parent.parent
 
@@ -117,9 +117,10 @@ def get_database_url() -> str:
     if os.getenv("VERCEL_ENV") != "preview":
         database_url = database_url or os.environ.get("DATABASE_URL")
 
-    if hosted():
-        if not database_url or not database_url.startswith(("postgres://", "postgresql://", "postgresql+asyncpg://")):
-            raise RuntimeError("Hosted services require an explicit PostgreSQL database URL.")
+    if hosted() and (not database_url or not database_url.startswith(
+        ("postgres://", "postgresql://", "postgresql+asyncpg://")
+    )):
+        raise RuntimeError("Hosted services require an explicit PostgreSQL database URL.")
     return normalize_database_url(database_url)
 
 
@@ -142,6 +143,15 @@ def get_engine(database_url: str | None = None) -> AsyncEngine:
     ):
         ssl = dict(parse_qsl(urlsplit(norm_url).query)).get("ssl")
         connect_args["ssl"] = ssl if ssl in {"verify-ca", "verify-full"} else "require"
+
+    if connect_args.get("ssl") == "verify-full" and os.getenv("VERCEL_ENV") == "preview":
+        from sqlalchemy.engine import make_url
+
+        from gateway.preview_preflight import applies
+
+        if applies(make_url(norm_url)):
+            # asyncpg's verify-full string otherwise expects ~/.postgresql/root.crt.
+            connect_args["ssl"] = tls.create_default_context()
 
     return create_async_engine(
         norm_url,
