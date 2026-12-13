@@ -16,8 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from detectors.hallucination.claim_verifier import ClaimVerifier
 from detectors.hallucination.corpus import load_corpus
-from gateway.preview import unbound_preview
 from gateway.middleware.cost_breaker import CostBreaker
+from gateway.preview import unbound_preview
+from gateway.preview_preflight import check_preview
 from gateway.providers.antigravity import AntigravityProvider
 from gateway.providers.base import Provider
 from gateway.providers.gemini import GeminiProvider
@@ -95,6 +96,7 @@ def create_app(
         app.state.tool_specs = load_tool_specs()
 
         app.state.engine = engine or get_engine()
+        await check_preview(app.state.engine)
         app.state.sessionmaker = get_sessionmaker(app.state.engine)
 
         if run_migrations:

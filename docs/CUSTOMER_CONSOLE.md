@@ -1,8 +1,31 @@
-# Customer console · Phase 4
+# Customer console · Phase 4B
 
 Use the Next.js App Router for the customer session. Its developer page already used same-origin cookies, CSRF, workspace membership and key scopes. Preserve those contracts and reuse the governance finding renderer. Vite depends on a separate bearer token, so its source remains available for standalone use. The deployed /app and /developer bookmarks redirect into /console. Public marketing and the recorded demo remain separate. No server-rendered page embeds tenant data.
 
 The layout retains navigation and theme across pages. Switching workspaces reloads the document with only a workspace ID in tab storage. Every data read rechecks membership. Sign-out clears selection. Requests use no-store and errors never substitute simulated data.
+
+## Visual comparison
+
+These are local synthetic fixtures. The before images use the accepted Phase 4 code. The after images use the same scenario on the UX branch. IDs and times differ between runs. [Dark mobile](evidence/ux/after/mobile.png) · [Empty desktop](evidence/ux/after/empty.png) · [Empty mobile](evidence/ux/after/empty-mobile.png)
+
+| Page | Phase 4 | Phase 4B | Change |
+| --- | --- | --- | --- |
+| Overview | [Before](evidence/ux/before/overview.png) | [After](evidence/ux/after/overview.png) | Six setup actions lead until complete. Recorded activity then takes priority. |
+| Request explorer | [Before](evidence/ux/before/events.png) | [After](evidence/ux/after/events.png) | Manual refresh, compact filters, decision labels and a detail drawer with execution stages. |
+| Policies | [Before](evidence/ux/before/policies.png) | [After](evidence/ux/after/policies.png) | Assignment, protections, evidence and tools are grouped. Confirm threshold edits from the slider or number input. |
+| Audit receipts | [Before](evidence/ux/before/receipts.png) | [After](evidence/ux/after/receipts.png) | Open a record to check persistence, chain, signature, event match and signer fingerprint. Export JSON. |
+| Human review | [Before](evidence/ux/before/reviews.png) | [After](evidence/ux/after/reviews.png) | Pending and resolved cases have separate views. A confirmed judgment is permanent and cannot release output. |
+| API keys | [Before](evidence/ux/before/api-keys.png) | [After](evidence/ux/after/api-keys.png) | Scope guidance, creation dialog, one-time value display and confirmed rotation and revocation. |
+| Integrations | [Before](evidence/ux/before/integrations.png) | [After](evidence/ux/after/integrations.png) | Guided Gemini setup separates credential storage from connectivity. |
+| Playground | [Before](evidence/ux/before/playground.png) | [After](evidence/ux/after/playground.png) | Offline scenarios open by default. Live mode requires a scoped key and explicit submission. |
+| API reference | [Before](evidence/ux/before/api-reference.png) | [After](evidence/ux/after/api-reference.png) | Endpoint navigation, highlighted examples in three languages, schemas and errors. |
+| Usage | [Before](evidence/ux/before/usage.png) | [After](evidence/ux/after/usage.png) | Separate inference and evaluator totals, coverage limits and overlapping latency measurements. |
+| Team access | [Before](evidence/ux/before/team.png) | [After](evidence/ux/after/team.png) | Directory, role guidance and invitation controls reflect membership permissions. |
+| Settings | [Before](evidence/ux/before/settings.png) | [After](evidence/ux/after/settings.png) | Workspace details, account recovery and workspace creation have distinct sections. |
+
+Shared components in showcase/customer handle status labels, segmented choices, empty states, facts and execution timelines. The workspace switcher stays in the header. Navigation collapses to a dialog at narrow widths. The authenticated session supplies the activation step. Other steps use workspace configuration, request history and explicit acknowledgments. Acknowledging a receipt records inspection only.
+
+A valid Ed25519 signature authenticates the bytes under the displayed key. A separate check compares the signed claims with the selected event. The deployment supplies the key, so verify its fingerprint against a trusted external record. Neither check proves the underlying model answer true.
 
 ## Routes and feature parity
 
@@ -40,9 +63,11 @@ Under /api/platform/workspaces/{tenant}, GET activity and configuration are proj
 | Create workspaces | Own organizations or new | Own organizations or new | Own organizations or new | Own organizations or new |
 | Staff provisioning | No | No | No | No |
 
-Aggregates and filtering use the latest 1,000 scoped request projections before filtering. The UI labels truncation. The queue has the same limit. Use exact ID lookup for older requests. Volume shows up to 14 active UTC dates. Intervention counts BLOCK, MODIFY and ESCALATE. Errors remain in the denominator. Latencies are sample means, missing values are excluded, and token sums include reported values only. Governance time combines deterministic, input, retrieval and output measurements. Evaluator time is nested. Risks use non-ALLOW or medium/high scrutiny categories. Legacy rows may have no such report. No verification count is inferred from stored events. Chain verification retains the existing 10,000-row prefix limit. Signatures use the deployment key at inspection time. Independent trust requires an external public-key pin. No key prefix, issue date or expiration was added to the existing key schema.
+Aggregates and filtering use the latest 1,000 scoped request projections before filtering. The UI labels truncation. The queue has the same limit. Use exact ID lookup for older requests. Volume shows up to 14 active UTC dates. A single active date is split into four-hour UTC buckets using only retrieved requests. Intervention counts BLOCK, MODIFY and ESCALATE. Errors remain in the denominator. Latencies are sample means, missing values are excluded, and token sums include reported values only. Governance time combines deterministic, input, retrieval and output measurements. Evaluator time is nested. Risks use non-ALLOW or medium/high scrutiny categories. Legacy rows may have no such report. No verification count is inferred from stored events. Chain verification retains the existing 10,000-row prefix limit. Signatures use the deployment key at inspection time. Independent trust requires an external public-key pin. No key prefix, issue date or expiration was added to the existing key schema.
 
-## Isolated Preview handoff
+## Historical Phase 4 Preview handoff
+
+The owner has accepted that deployment. These original instructions apply only to the parent branch. The UX branch has no approved transfer of Sensitive variables.
 
 The Git integration created preview/feature/customer-console on Neon project raspy-credit-84040331. Only use branch br-noisy-waterfall-b8nak97d and the new database controlplane_customer_console. The approved ledger/schema.sql, ledger/migrations/001_developer_platform.sql and ledger/migrations/002_private_activation.sql are applied. No schema rerun is necessary. Never point this branch at the default database, production, or the Phase 3A/3B acceptance databases.
 

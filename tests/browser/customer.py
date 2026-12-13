@@ -110,7 +110,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as browser:
         print("sign in", flush=True)
         go("/app?request=fixture-0000")
         p.get_by_text("Ed25519 signature", exact=False).wait_for()
-        p.get_by_text("Valid", exact=True).wait_for()
+        p.get_by_text("Valid", exact=True).first.wait_for()
         btn("Acknowledge inspection").click()
         p.get_by_text("Receipt inspection acknowledged.").wait_for()
         p.keyboard.press("Escape")
@@ -120,7 +120,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as browser:
         p.get_by_label("Request ID").fill("fixture-0001")
         assert p.locator("tbody tr").count() == 1
         print("legacy, signature, keyboard, pagination, search", flush=True)
-        for path in [
+        paths = [
             "",
             "/events",
             "/receipts",
@@ -133,7 +133,9 @@ with TemporaryDirectory() as tmp, sync_playwright() as browser:
             "/integrations",
             "/playground",
             "/api-reference",
-        ]:
+        ]
+
+        def inspect(path, empty=False):
             go("/console" + path)
             p.locator("main section").first.wait_for()
             p.locator(".skel").first.wait_for(state="hidden")
@@ -146,32 +148,55 @@ with TemporaryDirectory() as tmp, sync_playwright() as browser:
                         "document.documentElement.scrollWidth<=innerWidth && document.querySelector('main').scrollWidth<=document.querySelector('main').clientWidth"
                     ), (path, width, theme)
                     if width == 390 and path == "" and theme == "dark":
-                        shot("mobile")
+                        shot("empty-mobile" if empty else "mobile")
                         btn("Open navigation").click()
                         p.get_by_role("dialog").wait_for()
                         p.keyboard.press("Escape")
                         p.get_by_role("dialog").wait_for(state="hidden")
                         assert btn("Open navigation").evaluate("e=>e===document.activeElement")
-                    if width == 1440 and (path, theme) in [
-                        ("", "light"),
-                        ("/events", "dark"),
-                        ("/reviews", "light"),
-                        ("/integrations", "light"),
-                        ("/playground", "dark"),
-                        ("/policies", "light"),
-                        ("/usage", "dark"),
-                    ]:
+                    if width == 1440 and theme == "light" and not empty:
                         shot(path[1:] or "overview")
+                    if width == 1440 and theme == "dark" and empty and not path:
+                        shot("empty")
                 p.add_script_tag(path=os.environ["AXE_JS"])
-                print(
-                    path,
-                    theme,
-                    p.evaluate(
-                        "async()=> (await axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}})).violations.map(v=>[v.id,v.nodes[0].target])"
-                    ),
-                    flush=True,
+                violations = p.evaluate(
+                    "async()=> (await axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}})).violations.map(v=>[v.id,v.nodes[0].target])"
                 )
+                print(path, theme, violations, flush=True)
+                assert not violations, (path, theme, violations)
+
+        for path in paths:
+            inspect(path)
+            if path == "/events":
+                btn("Filters").click()
+                p.get_by_role("combobox", name="Decision").select_option("BLOCK")
+                assert p.locator("tbody tr").count() == 4
+            if path == "/receipts":
+                p.locator("button.menu-line").first.click()
+                p.get_by_text("Valid", exact=True).first.wait_for()
+                p.keyboard.press("Escape")
+            if path == "/api-keys":
+                btn("New API key").click()
+                p.get_by_label("Key name").fill("Local test")
+                btn("Create key").click()
+                p.get_by_text("Save this private value").wait_for()
+                btn("Close").click()
+                btn("Rotate").click()
+                btn("Confirm").click()
+                p.get_by_text("Save this private value").wait_for()
+                btn("Close").click()
+                btn("Revoke").click()
+                btn("Confirm").click()
+                btn("Revoke").wait_for(state="hidden")
+            if path == "/api-reference":
+                btn("Python").press("Enter")
+                assert "requests.post" in p.locator("pre").inner_text()
             if path == "/policies":
+                p.get_by_label("Risk appetite", exact=True).press("ArrowRight")
+                assert p.get_by_label("Exact threshold setting").input_value() == "0.51"
+                btn("Update appetite").click()
+                p.keyboard.press("Escape")
+
                 btn("Acknowledge policy review").click()
                 p.get_by_text("Policy review acknowledged").wait_for()
             if path == "/integrations":
@@ -179,13 +204,15 @@ with TemporaryDirectory() as tmp, sync_playwright() as browser:
                 btn("Save credential").click()
                 btn("Remove credential").wait_for()
             if path == "/reviews":
-                p.locator("tbody button").first.click()
+                p.locator("button.menu-line").first.click()
                 btn("Agree").click()
                 btn("Confirm").click()
                 p.get_by_text("4 matches", exact=False).wait_for()
             if path == "/playground":
-                btn("View offline example").click()
+                p.get_by_role("button", name="Direct injection").click()
                 p.get_by_text("Synthetic example", exact=False).wait_for()
+                assert not blocked
+                btn("Live request").click()
                 p.route(
                     "**/v1/chat/completions",
                     lambda r: r.fulfill(status=503, json={"detail": "fixture"}),
@@ -200,6 +227,8 @@ with TemporaryDirectory() as tmp, sync_playwright() as browser:
         p.get_by_label("Active workspace").select_option(south)
         p.get_by_text("No matching requests", exact=False).wait_for()
         assert p.locator("tbody").count() == 0
+        for path in paths:
+            inspect(path, True)
         p.route("**/activity", lambda r: r.abort())
         go("/console/events")
         btn("Retry").wait_for()
@@ -216,7 +245,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as browser:
         p.get_by_label("Active workspace").select_option(tenant)
         go("/console/api-keys")
         p.get_by_text("Read-only access").wait_for()
-        assert not btn("Create key").count()
+        assert not btn("New API key").count()
         print(
             "viewer restrictions, setup, playground failure, isolated switch, failure/retry, session loss",
             errors,

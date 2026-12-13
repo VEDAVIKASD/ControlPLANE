@@ -1,3 +1,7 @@
+import { useState } from "react";
+import { Plus, KeyRound } from "lucide-react";
+import { State, Blank, Facts } from "./parts";
+import { Modal } from "./ui";
 import { api, useLoad } from "./client";
 import { Panel, Wait, useAction, useSpace } from "./ui";
 import { useConfig } from "./data";
@@ -7,6 +11,7 @@ export function Keys() {
     path = root + "/keys",
     q = useLoad<Key[]>(builder ? path : ""),
     a = useAction();
+  const [creating, C] = useState(false);
   if (!builder)
     return (
       <Panel title="Read-only access">
@@ -15,37 +20,56 @@ export function Keys() {
     );
   async function issue(url: string, body?: object) {
     const r = await api<{ key?: string }>(url, "POST", body);
+    C(false);
     if (r.key) a.show(r.key);
     q.reload();
   }
   return (
     <>
       {a.feedback}
-      <Panel title="Create a scoped key">
-        <form
-          className="filters"
-          onSubmit={a.form((f) => issue(path, Object.fromEntries(f)))}
-        >
-          <label>
-            Key name
-            <input required name="name" maxLength={100} />
-          </label>
-          <label>
-            Scope
-            <select name="scope">
-              <option value="inference">Inference</option>
-              <option value="audit:read">Audit read</option>
-            </select>
-          </label>
-          <button disabled={a.busy} className="primary">
-            Create key
-          </button>
-        </form>
+      <div className="row">
         <p>
-          Secrets appear once. Store them in a server-side secret manager.
-          Rotate or revoke to end access.
+          Give each integration its own key and the narrowest required scope.
         </p>
-      </Panel>
+        <button className="primary" onClick={() => C(true)}>
+          <Plus size={16} />
+          New API key
+        </button>
+      </div>
+      {creating && (
+        <Modal title="Create a scoped key" close={() => C(false)}>
+          <p>
+            Inference keys submit governed requests. Audit read keys inspect
+            workspace events and verify receipts.
+          </p>
+          <form
+            className="stack"
+            onSubmit={a.form((f) => {
+              C(false);
+              return issue(path, Object.fromEntries(f));
+            })}
+          >
+            <label>
+              Key name
+              <input required name="name" maxLength={100} />
+            </label>
+            <label>
+              Scope
+              <select name="scope">
+                <option value="inference">Inference</option>
+                <option value="audit:read">Audit read</option>
+              </select>
+            </label>
+            <button disabled={a.busy} className="primary">
+              Create key
+            </button>
+          </form>
+          <p>
+            Secrets appear once. Store them in a server-side secret manager.
+            Rotate or revoke to end access.
+          </p>
+        </Modal>
+      )}
       <Panel title={manager ? "Workspace keys" : "Your keys"}>
         <p>
           Only record IDs are available. Key prefixes and lifetime dates are not
@@ -54,15 +78,24 @@ export function Keys() {
         {!q.data ? (
           <Wait {...q} />
         ) : !q.data.length ? (
-          <p>No keys issued yet.</p>
+          <Blank title="No API keys yet">
+            Choose New API key and store the one-time secret in your server’s
+            secret manager.
+          </Blank>
         ) : (
           q.data.map((k) => (
-            <div className="row" key={k.id}>
+            <div className="item" key={k.id}>
               <div>
-                <b>{k.name}</b>
+                <div className="inline">
+                  <KeyRound size={15} />
+                  <b>{k.name}</b>
+                  <State
+                    value={k.revoked ? "Revoked" : "Active"}
+                    tone={k.revoked ? "BLOCK" : "ALLOW"}
+                  />
+                </div>
                 <p>
-                  ID {k.id.slice(0, 8)} · {k.scope} ·{" "}
-                  {k.revoked ? "Revoked" : "Active"}
+                  ID {k.id.slice(0, 8)} · {k.scope}
                 </p>
               </div>
               {!k.revoked && (
@@ -106,15 +139,25 @@ export function Integration() {
       {a.feedback}
       <div className="grid2">
         <Panel title="Google Gemini">
-          <code>{c.model}</code>
-          <b>
-            {c.credential_configured
-              ? "Workspace credential stored"
-              : "No workspace credential"}
-          </b>
-          <p>
-            Live connectivity has not been checked. Shared access ·{" "}
-            {c.shared_inference ? "Authorized" : "Unavailable"}
+          <Facts
+            rows={[
+              ["Model", c.model],
+              [
+                "Workspace key",
+                <State
+                  value={c.credential_configured ? "Stored" : "Not configured"}
+                  tone={c.credential_configured ? "MODIFY" : ""}
+                />,
+              ],
+              ["Live connectivity", "Unverified"],
+              [
+                "Shared access",
+                c.shared_inference ? "Authorized" : "Unavailable",
+              ],
+            ]}
+          />
+          <p className="notice">
+            Saving checks encrypted storage only. No inference request is sent.
           </p>
           {manager ? (
             <>
@@ -164,18 +207,19 @@ export function Integration() {
           )}
         </Panel>
         <Panel title="Connect your provider">
-          <p>
-            1. Obtain a Gemini Developer API key for your organization’s
-            approved Google project.
-          </p>
-          <p>
-            2. Save it here. The service encrypts it for this workspace and
-            never returns the stored value.
-          </p>
-          <p>
-            3. Create an inference key under API keys. Use the ControlPlane key
-            in your backend. Only send approved data.
-          </p>
+          <ol className="instructions">
+            <li>
+              Get a Gemini Developer API key for your approved Google project.
+            </li>
+            <li>
+              Save the key here. It is encrypted for this workspace and never
+              displayed again.
+            </li>
+            <li>
+              Create a ControlPlane inference key. Use that key in your backend
+              instead of your provider key.
+            </li>
+          </ol>
           <a href="/console/api-keys">Manage API keys →</a>
         </Panel>
       </div>

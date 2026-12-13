@@ -1,11 +1,14 @@
 import { useState } from "react";
-import { Governance } from "@/components/Governance";
+import { Play, Plus, Trash2, LockKeyhole } from "lucide-react";
+import examples from "@/lib/governance-examples.json";
 import { api } from "./client";
 import { Assessment, ms, useConfig } from "./data";
 import { Panel, Wait, useAction, useSpace } from "./ui";
+import { Timeline } from "./timeline";
+import { Segments, State, Facts, Blank } from "./parts";
 type Completion = {
   choices: { message: { content?: string } }[];
-  usage?: { total_tokens: number };
+  usage?: { total_tokens?: number };
   controlplane: {
     request_id: string;
     governance?: Assessment;
@@ -14,188 +17,271 @@ type Completion = {
     decision: string;
     provider_ms: number;
     handler_ms: number;
+    provider_calls: number;
   };
 };
+type Turn = { role: string; content: string };
+const prompts = [
+  "Explain the refund policy in one sentence.",
+  "What information should I include in a support request?",
+  "Summarize the available payment methods.",
+];
+function Editor({ turns, set }: { turns: Turn[]; set: (v: Turn[]) => void }) {
+  function update(i: number, fields: Partial<Turn>) {
+    set(turns.map((t, j) => (j === i ? { ...t, ...fields } : t)));
+  }
+  return (
+    <>
+      <label>
+        Prompt preset
+        <select
+          defaultValue=""
+          onChange={(e) => {
+            if (e.target.value)
+              set([{ role: "user", content: e.target.value }]);
+            e.target.value = "";
+          }}
+        >
+          <option value="">Replace conversation with a preset…</option>
+          {prompts.map((t) => (
+            <option key={t}>{t}</option>
+          ))}
+        </select>
+      </label>
+      {turns.map((turn, i) => (
+        <div className="stack" key={i}>
+          <div className="row">
+            <select
+              aria-label={"Role " + (i + 1)}
+              value={turn.role}
+              onChange={(e) => update(i, { role: e.target.value })}
+            >
+              <option>user</option>
+              <option>assistant</option>
+            </select>
+            {turns.length > 1 && (
+              <button
+                type="button"
+                aria-label={"Remove turn " + (i + 1)}
+                onClick={() => set(turns.filter((_, n) => n !== i))}
+              >
+                <Trash2 size={15} />
+              </button>
+            )}
+          </div>
+          <textarea
+            aria-label={"Message " + (i + 1)}
+            required
+            rows={4}
+            value={turn.content}
+            onChange={(e) => update(i, { content: e.target.value })}
+          />
+        </div>
+      ))}
+      <button
+        type="button"
+        disabled={turns.length >= 32}
+        onClick={() => set([...turns, { role: "user", content: "" }])}
+      >
+        <Plus size={15} />
+        Add turn
+      </button>
+    </>
+  );
+}
+function Recorded() {
+  const [index, I] = useState(0),
+    example = examples[index];
+  return (
+    <div className="split">
+      <Panel title="Recorded scenarios">
+        <p>
+          Explore a saved result. This uses no provider quota and creates no
+          requests or receipts.
+        </p>
+        <div className="stack">
+          {examples.map((e, i) => (
+            <button
+              key={e.label}
+              aria-pressed={index === i}
+              className="menu-line"
+              onClick={() => I(i)}
+            >
+              {e.label}
+              <State value={e.decision} tone={e.decision} />
+            </button>
+          ))}
+        </div>
+      </Panel>
+      <Panel title="Synthetic example">
+        <div className="row">
+          <State value={example.decision} tone={example.decision} />
+          <small>Offline · {example.level}</small>
+        </div>
+        <code>
+          {example.stage} · {example.example}
+        </code>
+        <Timeline recorded findings={example.findings} />
+      </Panel>
+    </div>
+  );
+}
 export function Playground() {
   const { ws, builder } = useSpace(),
     q = useConfig(),
     a = useAction(),
-    [turns, T] = useState([
-      { role: "user", content: "Explain a refund policy in one sentence." },
-    ]),
-    [result, R] = useState<Completion>(),
-    [sample, S] = useState(false);
+    [mode, M] = useState("Offline examples"),
+    [turns, T] = useState([{ role: "user", content: prompts[0] }]),
+    [result, R] = useState<Completion>();
   const c = q.data,
     p = result?.controlplane;
   if (!c) return <Wait {...q} />;
   return (
     <>
-      {a.feedback}
-      <div className="grid2">
-        <Panel title="Conversation">
-          <p>
-            Google Gemini · {c.model}
-            <br />
-            {c.policy} · {c.mode}
-          </p>
-          <form
-            onSubmit={a.form(async (f) => {
+      <div className="row">
+        <Segments
+          label="Playground mode"
+          values={["Offline examples", "Live request"]}
+          value={mode}
+          set={(v) => {
+            if (!a.busy) {
+              M(v);
               R(undefined);
-              S(false);
-              const key = String(f.get("key")).trim();
-              if (!key) throw Error("An inference key is required.");
-              R(
-                await api<Completion>(
-                  "/v1/chat/completions",
-                  "POST",
-                  { messages: turns, max_tokens: Number(f.get("limit")) },
-                  ws.id,
-                  key,
-                ),
-              );
-            })}
-          >
-            {turns.map((turn, i) => (
-              <div key={i} className="stack">
-                <label>
-                  Role {i + 1}
-                  <select
-                    value={turn.role}
-                    onChange={(e) =>
-                      T(
-                        turns.map((x, j) =>
-                          j === i ? { ...x, role: e.target.value } : x,
-                        ),
-                      )
-                    }
-                  >
-                    <option>user</option>
-                    <option>assistant</option>
-                  </select>
-                </label>
-                <label>
-                  Message {i + 1}
-                  <textarea
-                    required
-                    rows={3}
-                    value={turn.content}
-                    onChange={(e) =>
-                      T(
-                        turns.map((x, j) =>
-                          j === i ? { ...x, content: e.target.value } : x,
-                        ),
-                      )
-                    }
-                  />
-                </label>
-              </div>
-            ))}
-            <div className="row">
-              <button
-                type="button"
-                disabled={turns.length >= 32}
-                onClick={() => T([...turns, { role: "user", content: "" }])}
-              >
-                Add turn
-              </button>
-              {turns.length > 1 && (
-                <button type="button" onClick={() => T(turns.slice(0, -1))}>
-                  Remove last
-                </button>
-              )}
-            </div>
-            <button
-              type="button"
-              disabled={a.busy}
-              onClick={() => {
-                R(undefined);
-                S(true);
-              }}
-            >
-              View offline example
-            </button>
-            {builder && (
-              <>
-                <label>
-                  Max output tokens
-                  <input
-                    type="number"
-                    required
-                    min="1"
-                    max="1024"
-                    name="limit"
-                    defaultValue="128"
-                  />
-                </label>
-                <label>
-                  Scoped inference key
-                  <input
-                    type="password"
-                    name="key"
-                    required
-                    autoComplete="off"
-                  />
-                </label>
-                <p>
-                  Live submission uses your provider quota and may invoke
-                  evaluators.
-                </p>
-                <button
-                  className="primary"
-                  disabled={a.busy || !c.credential_configured}
-                >
-                  {a.busy ? "Submitting…" : "Submit live request"}
-                </button>
-                {!c.credential_configured && (
-                  <p>Connect a workspace credential first.</p>
-                )}
-              </>
-            )}
-          </form>
-        </Panel>
-        <Panel title="Response">
-          {sample ? (
-            <>
-              <b>Synthetic example · offline only</b>
-              <p>Example claim · A voucher replaces the refund.</p>
-              <p>Evidence · Refunds return to the original payment method.</p>
-              <p>
-                Illustrative outcome · CONTRADICTED → ESCALATE. No user input
-                evaluated, provider traffic or ledger entry.
-              </p>
-            </>
-          ) : p ? (
-            <>
-              <b>
-                {p.provider} · {p.model_used} · {p.decision}
-              </b>
-              <p>
-                {result?.choices?.[0]?.message.content || "No text returned."}
-              </p>
-              <p>
-                Inference · {result?.usage?.total_tokens ?? "—"} tokens ·{" "}
-                {ms(p.provider_ms)}
-                <br />
-                Handler · {ms(p.handler_ms)}
-              </p>
-              <Governance report={p.governance} />
-              <a
-                href={
-                  "/console/receipts?request=" +
-                  encodeURIComponent(p.request_id)
-                }
-              >
-                Inspect receipt →
-              </a>
-            </>
-          ) : (
-            <p>
-              Choose the offline example to see a sample decision without
-              sending a request.
-            </p>
-          )}
-        </Panel>
+            }
+          }}
+        />
+        <p>
+          Google Gemini · {c.model} · {c.policy} · {c.mode}
+        </p>
       </div>
+      {mode === "Offline examples" ? (
+        <Recorded />
+      ) : (
+        <div className="split">
+          <Panel title="Conversation">
+            {a.feedback}
+            {builder ? (
+              <form
+                onSubmit={a.form(async (f) => {
+                  R(undefined);
+                  const key = String(f.get("key")).trim();
+                  if (!key) throw Error("Enter an inference key.");
+                  R(
+                    await api<Completion>(
+                      "/v1/chat/completions",
+                      "POST",
+                      { messages: turns, max_tokens: Number(f.get("limit")) },
+                      ws.id,
+                      key,
+                    ),
+                  );
+                })}
+              >
+                <fieldset disabled={a.busy} className="stack">
+                  <Editor
+                    turns={turns}
+                    set={(v) => {
+                      T(v);
+                      R(undefined);
+                    }}
+                  />
+                  <details>
+                    <summary>Advanced settings</summary>
+                    <label>
+                      Max output tokens
+                      <input
+                        name="limit"
+                        type="number"
+                        min="1"
+                        max="1024"
+                        required
+                        defaultValue="128"
+                      />
+                    </label>
+                    <p>
+                      The provider may apply a lower limit. Streaming is
+                      unavailable.
+                    </p>
+                  </details>
+                  <label>
+                    Scoped inference key
+                    <input
+                      type="password"
+                      name="key"
+                      required
+                      autoComplete="off"
+                    />
+                  </label>
+                  {c.credential_configured ? (
+                    <p>
+                      Live requests use your provider quota and may run
+                      additional evaluations.
+                    </p>
+                  ) : (
+                    <a href="/console/integrations">
+                      Configure a provider before submitting →
+                    </a>
+                  )}
+                  <button
+                    className="primary"
+                    disabled={!c.credential_configured || a.busy}
+                  >
+                    {c.credential_configured ? (
+                      <Play size={14} />
+                    ) : (
+                      <LockKeyhole size={14} />
+                    )}
+                    {a.busy ? "Submitting…" : "Submit live request"}
+                  </button>
+                </fieldset>
+              </form>
+            ) : (
+              <p>Developer access is required to submit a live request.</p>
+            )}
+          </Panel>
+          <Panel title="Governed response">
+            {p ? (
+              <>
+                <div className="row">
+                  <State value={p.decision} tone={p.decision} />
+                  <small>
+                    Live submission · {p.provider_calls ?? "—"} provider calls
+                  </small>
+                </div>
+                <code>
+                  {result?.choices?.[0]?.message.content || "No text returned."}
+                </code>
+                <Facts
+                  rows={[
+                    ["Provider", p.provider],
+                    ["Model", p.model_used],
+                    ["Inference tokens", result?.usage?.total_tokens],
+                    ["Handler", ms(p.handler_ms)],
+                  ]}
+                />
+                <Timeline
+                  report={p.governance}
+                  findings={p.governance?.findings || []}
+                  providerMs={p.provider_ms}
+                />
+                <a
+                  href={
+                    "/console/receipts?request=" +
+                    encodeURIComponent(p.request_id)
+                  }
+                >
+                  Inspect receipt →
+                </a>
+              </>
+            ) : (
+              <Blank title={a.busy ? "Evaluating request…" : "No response yet"}>
+                Submit a request to inspect the recorded response, timings and
+                evidence.
+              </Blank>
+            )}
+          </Panel>
+        </div>
+      )}
     </>
   );
 }

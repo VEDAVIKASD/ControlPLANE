@@ -1,5 +1,8 @@
 import { useState, useEffect } from "react";
-import { Signals } from "@/components/Governance";
+import { Timeline } from "./timeline";
+import { Segments, State, Blank, Facts } from "./parts";
+import { Queue, Searchbar } from "./queues";
+import { SlidersHorizontal, RefreshCw } from "lucide-react";
 import { api, useLoad } from "./client";
 import { Modal, Panel, useAction, useSpace, Wait } from "./ui";
 import {
@@ -13,9 +16,17 @@ import {
 } from "./data";
 import { ReceiptView } from "./receipts";
 export function Badge({ value }: { value: string }) {
-  return <b className={"badge " + value}>{value}</b>;
+  return <State value={value} tone={value} />;
 }
-function Inspect({ id, refresh }: { id: string; refresh: () => void }) {
+function Inspect({
+  id,
+  refresh,
+  mode,
+}: {
+  id: string;
+  refresh: () => void;
+  mode: string;
+}) {
   const { ws, root, manager } = useSpace(),
     q = useLoad<Detail>("/api/events/" + encodeURIComponent(id), ws.id),
     a = useAction();
@@ -24,51 +35,64 @@ function Inspect({ id, refresh }: { id: string; refresh: () => void }) {
     action = r.action,
     g = action?.governance,
     vote = reviews.find((x) => !x.reviewed_claim_id);
+  if (mode === "receipts")
+    return (
+      <>
+        <Facts
+          rows={[
+            ["Request", r.request_id],
+            ["Recorded", time(r.created_at)],
+            ["Policy", r.policy],
+            ["Decision", <Badge value={r.decision} />],
+          ]}
+        />
+        <ReceiptView event={r} />
+        <a href={"/console/events?request=" + encodeURIComponent(id)}>
+          Inspect associated request →
+        </a>
+      </>
+    );
+  const reasons = g?.findings.filter((f) => f.remediation !== "ALLOW");
   return (
     <>
-      <code>{r.request_id}</code>
       <div className="row">
         <Badge value={r.decision} />
         <p>{time(r.created_at)}</p>
       </div>
-      <p>
-        {action?.provider || "Provider unavailable"} ·{" "}
-        {action?.model_used || "No model recorded"} · {ms(action?.provider_ms)}{" "}
-        · {action?.usage?.total_tokens ?? "—"} inference tokens
-      </p>
-      <h2>Policy and routing</h2>
-      <p>
-        {r.policy} · {g?.routing?.mode || "No scrutiny mode recorded"}{" "}
-        {action?.rerouted && "· Rerouted"}
-      </p>
-      {g?.policy_version && <code>{g.policy_version}</code>}
+      <code>{r.request_id}</code>
+      {!!reasons?.length && (
+        <div className="notice">
+          <h3>Enforcement rationale</h3>
+          {reasons.map((f, i) => (
+            <div key={i}>
+              {f.category} · {f.reason} → {f.remediation}
+              {f.evidence.length ? " · " + f.evidence.join(", ") : ""}
+            </div>
+          ))}
+        </div>
+      )}
+      <Facts
+        rows={[
+          ["Policy", r.policy],
+          ["Routing", g?.routing?.mode],
+          ["Provider", action?.provider],
+          ["Model", action?.model_used],
+          ["Inference tokens", action?.usage?.total_tokens],
+          ["Provider latency", ms(action?.provider_ms)],
+        ]}
+      />
+      {g?.policy_version && (
+        <details>
+          <summary>Effective policy fingerprint</summary>
+          <code>{g.policy_version}</code>
+        </details>
+      )}
       {g?.version === 1 ? (
-        <>
-          <p>
-            {g.level} · {g.calls} evaluator calls · {g.tokens ?? "—"} evaluator
-            tokens
-            <br />
-            Input {ms(g.input_ms)} · Retrieval {ms(g.retrieval_ms)} · Output{" "}
-            {ms(g.output_ms)} · Deterministic {ms(g.deterministic_ms)}
-          </p>
-          {["input", "output"].map((stage) => {
-            const items = g.findings.filter((x) => x.stage === stage);
-            return (
-              <section key={stage}>
-                <h2>
-                  {stage === "input"
-                    ? "Input assessment"
-                    : "Output and evidence"}
-                </h2>
-                {items.length ? (
-                  <Signals items={items} />
-                ) : (
-                  <p>No findings recorded.</p>
-                )}
-              </section>
-            );
-          })}
-        </>
+        <Timeline
+          report={g}
+          findings={g.findings}
+          providerMs={action?.provider_ms}
+        />
       ) : (
         <p>No supported scrutiny report on this event.</p>
       )}
@@ -91,7 +115,7 @@ function Inspect({ id, refresh }: { id: string; refresh: () => void }) {
                 " · " +
                 time(vote.created_at)
               : "Pending review"}
-            . Recording a judgment never releases withheld content.
+            . A judgment is permanent. Withheld responses remain withheld.
           </p>
           {!vote && manager && (
             <div className="row">
@@ -199,7 +223,13 @@ export function Table({
                       <p>{pending(r) ? "Pending" : "Reviewed"}</p>
                     )}
                   </td>
-                  <td>{r.risks.join(", ") || "—"}</td>
+                  <td>
+                    {r.risks.length ? (
+                      <State tone="ESCALATE" value={r.risks.join(", ")} />
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                   <td>{r.input_only ? "Input only" : r.model || "—"}</td>
                   <td>{ms(r.latency)}</td>
                   <td>{time(r.created_at)}</td>
@@ -210,8 +240,8 @@ export function Table({
         </div>
       )}
       {id && (
-        <Modal title="Governance event" close={() => I("")}>
-          <Inspect id={id} refresh={refresh} />
+        <Modal drawer title="Request details" close={() => I("")}>
+          <Inspect mode="events" id={id} refresh={refresh} />
         </Modal>
       )}
     </>
@@ -245,6 +275,14 @@ export function Period({
   );
 }
 export function Explorer({ mode }: { mode: string }) {
+  const [advanced, A] = useState(false),
+    [opened, I] = useState("");
+  const review = mode === "reviews",
+    receipt = mode === "receipts";
+  useEffect(() => {
+    if (review || receipt)
+      I(new URLSearchParams(location.search).get("request") || "");
+  }, [review, receipt]);
   const { root } = useSpace(),
     [exact, X] = useState(""),
     q = useLoad<RecordList>(
@@ -275,112 +313,157 @@ export function Explorer({ mode }: { mode: string }) {
         r.request_id.toLowerCase().includes(filters.search.toLowerCase())) &&
       (mode !== "reviews" ||
         filters.queue === "All" ||
-        (filters.queue === "Reviewed" ? !pending(r) : pending(r))),
+        (filters.queue === "Resolved" ? !pending(r) : pending(r))),
   );
   if (filters.order === "Oldest") filtered.reverse();
   if (filters.order === "Slowest")
     filtered.sort((a, b) => (b.latency ?? 0) - (a.latency ?? 0));
   const start =
     Math.min(page, Math.max(0, Math.ceil(filtered.length / 15) - 1)) * 15;
+  const slice = filtered.slice(start, start + 15);
+  const count = fields.filter((k) => filters[k]).length;
   return (
     <Panel
       title={
-        mode === "reviews"
-          ? "Escalations"
-          : mode === "receipts"
-            ? "Inspect a request to verify its receipt"
+        review
+          ? "Review inbox"
+          : receipt
+            ? "Receipt verification"
             : "Request history"
       }
     >
-      <div className="filters">
-        <label>
-          Request ID
-          <input
-            type="search"
-            value={filters.search || ""}
-            onChange={(e) => {
-              set("search", e.target.value);
-              X("");
-            }}
+      {review && (
+        <>
+          <p>
+            Inspect the evidence before submitting a judgment. Resolution never
+            releases withheld content.
+          </p>
+          <Segments
+            label="Review queue"
+            values={["Pending", "Resolved", "All"]}
+            value={filters.queue || "Pending"}
+            set={(v) => set("queue", v)}
           />
-        </label>
-        {fields.map((k) => (
-          <label key={k}>
-            {k === "risks" ? "Risk" : k[0].toUpperCase() + k.slice(1)}
-            <select
-              value={filters[k] || ""}
-              onChange={(e) => set(k, e.target.value)}
-            >
-              <option value="">All</option>
-              {Array.from(new Set(rows.flatMap((r) => r[k] || []))).map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </label>
-        ))}
-        <label>
-          Period
-          <Period value={filters.days || "0"} set={(v) => set("days", v)} />
-        </label>
-        <label>
-          Order
-          <select
-            value={filters.order}
-            onChange={(e) => set("order", e.target.value)}
-          >
-            <option>Newest</option>
-            <option>Oldest</option>
-            <option>Slowest</option>
-          </select>
-        </label>
-        {mode === "reviews" && (
-          <label>
-            Queue
-            <select
-              value={filters.queue}
-              onChange={(e) => set("queue", e.target.value)}
-            >
-              <option>Pending</option>
-              <option>Reviewed</option>
-              <option>All</option>
-            </select>
-          </label>
-        )}
-      </div>
-      <div className="row">
+        </>
+      )}
+      {receipt && (
         <p>
-          {filtered.length} matches · Manual refresh
-          {q.data.limited && " · Latest 1,000 only"}
+          Open a request to verify its ledger prefix and inspect its signed
+          payload. No verification has been performed for unopened records in
+          this view.
         </p>
-        {filters.search && (
-          <button onClick={() => X(filters.search.trim())}>
-            Find exact ID in ledger
-          </button>
-        )}
-        <button
-          onClick={() => {
-            F({});
-            P(0);
+      )}
+      <div className="toolbar">
+        <Searchbar
+          value={filters.search || ""}
+          change={(v) => {
+            set("search", v);
             X("");
           }}
+        />
+        {filters.search && (
+          <button onClick={() => X(filters.search.trim())}>Exact lookup</button>
+        )}
+        <Period value={filters.days || "0"} set={(v) => set("days", v)} />
+        {!receipt && !review && (
+          <button aria-expanded={advanced} onClick={() => A(!advanced)}>
+            <SlidersHorizontal size={15} />
+            Filters{count ? " · " + count : ""}
+          </button>
+        )}
+        <select
+          aria-label="Order"
+          value={filters.order || "Newest"}
+          onChange={(e) => set("order", e.target.value)}
         >
-          Reset
+          <option>Newest</option>
+          <option>Oldest</option>
+          <option>Slowest</option>
+        </select>
+        <button onClick={q.reload}>
+          <RefreshCw size={14} />
+          Refresh
         </button>
-        <button onClick={q.reload}>Refresh</button>
       </div>
-      <Table rows={filtered.slice(start, start + 15)} refresh={q.reload} />
+      {advanced && (
+        <div className="filters">
+          {fields.map((k) => (
+            <label key={k}>
+              {k === "risks"
+                ? "Risk category"
+                : k[0].toUpperCase() + k.slice(1)}
+              <select
+                value={filters[k] || ""}
+                onChange={(e) => set(k, e.target.value)}
+              >
+                <option value="">All</option>
+                {Array.from(new Set(rows.flatMap((r) => r[k] || []))).map(
+                  (v) => (
+                    <option key={v}>{v}</option>
+                  ),
+                )}
+              </select>
+            </label>
+          ))}
+        </div>
+      )}
       <div className="row">
-        <button disabled={!start} onClick={() => P(start / 15 - 1)}>
-          Previous
-        </button>
-        Page {1 + start / 15}
-        <button
-          disabled={start + 15 >= filtered.length}
-          onClick={() => P(start / 15 + 1)}
-        >
-          Next
-        </button>
+        <p role="status">
+          {filtered.length} matches ·{" "}
+          {exact
+            ? "Exact ledger lookup"
+            : q.data.limited
+              ? "Latest 1,000 only"
+              : "Manual refresh"}
+        </p>
+        {Object.values(filters).some(Boolean) && (
+          <button
+            onClick={() => {
+              F({});
+              P(0);
+              X("");
+            }}
+          >
+            Reset
+          </button>
+        )}
       </div>
+      {review || receipt ? (
+        <Queue review={review} rows={slice} open={I} />
+      ) : !slice.length ? (
+        <Blank
+          title="No matching requests"
+          href="/console/playground"
+          link="Open playground"
+        >
+          Check the filters or submit a governed request.
+        </Blank>
+      ) : (
+        <Table rows={slice} refresh={q.reload} />
+      )}
+      {opened && (
+        <Modal
+          drawer
+          title={receipt ? "Audit receipt" : "Review escalation"}
+          close={() => I("")}
+        >
+          <Inspect mode={mode} id={opened} refresh={q.reload} />
+        </Modal>
+      )}
+      {!!filtered.length && (
+        <div className="row">
+          <button disabled={!start} onClick={() => P(start / 15 - 1)}>
+            Previous
+          </button>
+          Page {1 + start / 15} of {Math.ceil(filtered.length / 15)}
+          <button
+            disabled={start + 15 >= filtered.length}
+            onClick={() => P(start / 15 + 1)}
+          >
+            Next
+          </button>
+        </div>
+      )}
     </Panel>
   );
 }

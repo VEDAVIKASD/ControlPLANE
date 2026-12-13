@@ -1,3 +1,15 @@
+# Phase 4B · Customer console review · 13 December 2026
+
+The owner confirmed activation, sign-in and hosted acceptance of [Phase 4](https://controlplane-5913u585j-tle-error.vercel.app/console) on `feature/customer-console` at `3b6ce229df27a4a06199a18424106e4283ae8e35` (PR #7). The recovery notes below describe earlier checkpoints.
+
+The stacked `feature/customer-console-ux` branch retains the twelve customer routes, legacy entry points and the existing backend. The tested application commit is `62c3c1e214023ade86d6db100870a1dfd63afd7a`. Later changes cover tests, screenshots and documentation. See the [visual comparison](CUSTOMER_CONSOLE.md#visual-comparison) and [local checks](QA_REPORT.md).
+
+**Gate** — Local fixture checks passed. Phase 4B hosted acceptance remains open. No runtime dependencies, API changes, migrations or hosted credential changes are part of this work. Keep the Phase 4 deployment and owner workspace intact. Leave Phase 5 paused.
+
+A future authenticated Preview requires a separately approved isolated database binding and the original provider encryption and receipt signing identities on the UX branch. Keep shared inference off. Do not transfer an existing scope on the strength of the Phase 4 approval. Confirm the deployment SHA, database identity, pinned public key and anonymous denial before running synthetic account checks. Use disposable workspaces for receipt, role and judgment tests. Do not run live inference.
+
+---
+
 # Phase 4 · Preview recovery in progress · 12 December 2026
 
 The cd7851f Preview lacked an explicit branch database URL. Vercel logged a startup RuntimeError. The isolated database now has a dedicated runtime role, cp_console_preview. It can insert and select audit events without permission to update or delete them. The branch-specific Sensitive Preview URL targets controlplane_customer_console on br-noisy-waterfall-b8nak97d. Reuse the existing schema. No production or Phase 3 bindings changed.
