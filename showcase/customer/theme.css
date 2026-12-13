@@ -1001,3 +1001,53 @@
   font-size: 13px;
   font-weight: 450;
 }
+.cp button.menu-line[aria-pressed="true"] {
+  background: var(--tint);
+  border-color: var(--brand);
+}
+.cp fieldset {
+  min-width: 0;
+}
+.cp .instructions {
+  counter-reset: steps;
+  display: grid;
+  gap: 20px;
+}
+.cp .instructions li {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 12px;
+  align-items: start;
+  color: var(--sub);
+}
+.cp .instructions li:before {
+  counter-increment: steps;
+  content: counter(steps);
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--brand);
+  font-weight: 650;
+  padding: 4px;
+  text-align: center;
+}
+.cp .endpoint {
+  background: var(--tint);
+  padding: 7px 13px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.cp .plot.hours {
+  gap: 4px;
+  padding-inline: 0;
+  background: repeating-linear-gradient(
+    to top,
+    transparent 0 38px,
+    var(--line) 38px 39px
+  );
+}
+.cp .plot.hours > div {
+  min-width: 0;
+}
+.cp .plot.hours small {
+  font-size: 10px;
+}

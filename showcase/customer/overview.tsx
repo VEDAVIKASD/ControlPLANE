@@ -43,11 +43,18 @@ function Bars({ items, title }: { items: string[]; title: string }) {
   );
 }
 function Volume({ rows }: { rows: Activity[] }) {
-  const groups = distribution(
+  const dates = distribution(
     rows.map((r) => new Date(r.created_at).toISOString().slice(0, 10)),
-  )
-    .sort(([a], [b]) => a.localeCompare(b))
-    .slice(-14);
+  ).sort(([a], [b]) => a.localeCompare(b));
+  const single = dates.length === 1;
+  const groups: [string, number][] = single
+    ? Array.from({ length: 6 }, (_, i) => [
+        String(i * 4).padStart(2, "0") + ":00",
+        rows.filter(
+          (r) => Math.floor(new Date(r.created_at).getUTCHours() / 4) === i,
+        ).length,
+      ])
+    : dates.slice(-14);
   const peak = Math.max(1, ...groups.map((x) => x[1]));
   return (
     <Panel title="Request volume">
@@ -56,18 +63,21 @@ function Volume({ rows }: { rows: Activity[] }) {
       ) : (
         <>
           <p>
-            {groups.length} active {groups.length === 1 ? "day" : "days"} · UTC
+            {single
+              ? dates[0][0] + " · Recorded requests per 4 hours"
+              : "Last " + groups.length + " active days"}{" "}
+            · UTC
           </p>
-          <div className="plot">
+          <div className={single ? "plot hours" : "plot"}>
             {groups.map(([date, n]) => (
               <div
                 key={date}
-                tabIndex={0}
+                role="img"
                 aria-label={date + " · " + n + " requests"}
               >
                 <b>{n}</b>
                 <div style={{ height: (n / peak) * 115 + "px" }} />
-                <small>{date.slice(5)}</small>
+                <small>{single ? date : date.slice(5)}</small>
               </div>
             ))}
           </div>
