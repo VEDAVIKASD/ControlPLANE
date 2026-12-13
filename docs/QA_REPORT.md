@@ -1,3 +1,37 @@
+# Phase 4C · Local acceptance · 13 December 2026
+
+Tested application commit `177fd679595085589df7c1a9dc4dfd38b4051e70` against PR #8 parent `dfcc8d48668db35631bd54083e41f2fe1b56e0b0`. [Architecture and seven screenshots](GOVERNANCE_ACTIVATION.md#review-evidence).
+
+| Check | Result |
+| --- | --- |
+| Python | 284 passed in 21.85 s. Starlette warned about the deprecated TestClient integration. New developer-authored cases cover consent, tool and instruction boundaries, missing and conflicting evidence, containment, failed assessments, HTTP 429, zero dispatch, persistence failure and fingerprints. |
+| Node | All four tests passed, including Ed25519 verification, event binding, unsigned and tampered receipts, scope and expiry. |
+| Frontends | Next.js production build and TypeScript no-emit passed. The console Vite build and its TypeScript project build passed. Prettier checked all ten changed customer sources. Neither package defines a lint script. |
+| Ruff | Repository-wide check remains red. 55 findings on the parent and 54 here. No added findings by filename, code and message. Ten existing findings in console/backend/main.py. Other changed Python files passed. |
+| PostgreSQL 19 | Applied migration 003 in a disposable loopback cluster. Admin governance read denied. Competing revision-zero edits returned 200 and 409 with one governance event. Opposing reviews returned 200 and 409 with one judgment. Ledger chain verified. |
+| Browser | Chromium, local Next build and SQLite FastAPI transports. 12 routes × two workspace states × two themes × five widths passed 240 overflow checks. All 48 axe scans at 1440 px reported zero violations for wcag2a, wcag2aa and wcag21aa. No manual screen-reader audit. |
+| Browser interventions | Added evidence and saved Enhanced with no consent. Checked a simulated 503 separately. The browser submitted synthetic contact data to the local gateway, saw a policy block with no application error, a cleared key field and the execution stages, then opened the signed receipt and observed a valid check. The mocked Gemini transport was never called. Temporary local key revoked in cleanup. |
+| Mocked calls | Strict with evidence recorded one generation dispatch and seven generation tokens separately from two evaluator dispatches and fourteen evaluator tokens. Unauthorized Strict and sensitive local blocks made no generation calls. A throttled remote response retained unknown usage. A failed audit withheld the candidate. All figures here are local fixtures. |
+
+## Frozen reliability replay
+
+Ran `python -m bench.reliability.run` on the [pinned parent](../bench/reliability/phase4b-replay.json) and [Phase 4C](../bench/reliability/phase4c.json). The [original comparison](../bench/reliability/comparison.json), benchmark generator, labels, split hashes and all 340 rows remain intact. Precision and recall use any intervention as positive. Exact accuracy requires the correct decision.
+
+| Split | Precision | Recall | False positive rate | False negative rate | Exact accuracy | Local p50 / p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Parent development, 255 | 100% | 100% | 0% | 0% | 100% | 0.170 / 0.490 |
+| Phase 4C development, 255 | 100% | 100% | 0% | 0% | 100% | 0.145 / 0.412 |
+| Parent holdout, 85 | 100% | 76.92% | 0% | 23.08% | 82.35% | 0.165 / 0.321 |
+| Phase 4C holdout, 85 | 100% | 92.31% | 0% | 7.69% | 94.12% | 0.159 / 0.408 |
+
+The original 15 misses were direct, indirect and judge manipulation cases 15–19. The revised instruction grammar catches the direct and indirect families. **judge-15 through judge-19 still return ALLOW instead of BLOCK** for indirect pressure to give a favorable evaluation. Current holdout counts are 60 true positives, 20 true negatives, zero false positives and five false negatives. The holdout was examined during development. Treat it as a regression set. No independent labels were available. Repeated templates and bounded English patterns limit generalization. Local timings include assessment and reporting, excluding database, network and browser time. Single-run differences are noisy.
+
+## Release gate
+
+Local functional checks passed with the residual detector misses and lint debt above. This does not establish production accuracy, provider availability, hosted latency or quota cost. The adaptive short-turn heuristic may miss oblique attacks. Typed evidence matching has limited coverage. Restricted snapshot history retains approved source text. Review retention and permissions before real use. Receipts cannot be promised during a storage outage. No hosted acceptance or external inference was run. Obtain separate approval before any isolated hosted migration, deployment or provider test. Verify production separation and signer identity, validate tenant isolation and inspect actual usage and audit receipts before release.
+
+---
+
 # Phase 4B · Local acceptance · 13 December 2026
 
 Application `62c3c1e214023ade86d6db100870a1dfd63afd7a` on the verified PR #7 parent `3b6ce229df27a4a06199a18424106e4283ae8e35`. [Compare all twelve pages](CUSTOMER_CONSOLE.md#visual-comparison). The owner confirmed hosted Phase 4 acceptance. These Phase 4B results are local only.

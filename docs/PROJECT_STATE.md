@@ -1,3 +1,15 @@
+# Phase 4C · Local review · 13 December 2026
+
+The accepted Phase 4B parent is PR #8, `feature/customer-console-ux` at `dfcc8d48668db35631bd54083e41f2fe1b56e0b0`. Its [pinned Preview](https://controlplane-28p5mgxr3-tle-error.vercel.app/console) and ControlPlane HQ remain unchanged. Earlier Phase 4B notes below are historical.
+
+The stacked branch `feature/governance-activation` has application tree `4a70b63756ca5d120de4a18875f044a117ae38f4` at commit `177fd679595085589df7c1a9dc4dfd38b4051e70`. Subsequent documentation includes the frozen benchmark replays. [Implementation, migration review and screenshots](GOVERNANCE_ACTIVATION.md) · [Local results and limitations](QA_REPORT.md).
+
+Workspace requests now use the existing hybrid engine, a mandatory local floor, explicit evaluation permissions, versioned owner evidence and a single release boundary. The default is Standard without evaluator permission. Migration 003 is additive and was exercised only on a disposable local database. No hosted migration, deployment, account edit, key transfer or remote inference was performed for this work.
+
+**Stop for owner review.** Git deployment is disabled for this branch. Separate approval is needed for an isolated Preview, database setup and any provider traffic. Verify the exact revision, host isolation, grants, customer sign-in, owner-only controls, withdrawal, intervention receipts and review isolation with disposable tenants. Leave production, the Phase 4B workspace and Phase 5 untouched.
+
+---
+
 # Phase 4B · Customer console review · 13 December 2026
 
 The owner confirmed activation, sign-in and hosted acceptance of [Phase 4](https://controlplane-5913u585j-tle-error.vercel.app/console) on `feature/customer-console` at `3b6ce229df27a4a06199a18424106e4283ae8e35` (PR #7). The recovery notes below describe earlier checkpoints.
