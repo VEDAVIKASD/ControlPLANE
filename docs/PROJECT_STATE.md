@@ -1,3 +1,11 @@
+# Phase 4C · Hosted acceptance review · 13 December 2026
+
+[Draft PR #9](https://github.com/VEDAVIKASD/ControlPLANE/pull/9) is awaiting review. Preview `dpl_6aAnrcQs3FpcQm8tduAnyDyDz1PQ` ran `80889ee4874156314b7794f901e1db12956de75b`. [QA evidence](QA_REPORT.md) covers Gate A and Gate B. Gate A passed. Gate B consumed all seven attempts. Semantic injection detection and supported output passed. The intended contradiction was withheld for review as UNVERIFIABLE. CONTRADICTED remains unproven. Three live signatures and the 18-event chain verified.
+
+North is disconnected at Strict revision 7 with evaluator permissions off. South remained disconnected. No active keys or sessions remain. No more Gemini calls without separate approval. Keep Phase 5 paused and PR #9 draft.
+
+## Historical preparation notes
+
 # Phase 4C · Preview configuration · 13 December 2026
 
 PR #9 remains draft. Git deployment is disabled for `feature/governance-activation`. The configuration is staged, with no deployment or live inference. The independent Phase 4B Preview retains its existing scope and startup behavior.
