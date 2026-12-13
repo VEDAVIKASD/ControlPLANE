@@ -20,12 +20,11 @@ from starlette.concurrency import run_in_threadpool
 
 from gateway.access import hosted
 from gateway.platform_access import (
-    shared_inference_allowed,
-    decrypt_provider_key,
     BUILDERS,
     KEY_PREFIX,
     MANAGERS,
     SESSION_COOKIE,
+    decrypt_provider_key,
     digest,
     enabled,
     encrypt_provider_key,
@@ -35,8 +34,8 @@ from gateway.platform_access import (
 )
 from ledger.audit import AuditLedger, AuditRecord
 from ledger.platform_models import (
-    Activation,
     Account,
+    Activation,
     BrowserSession,
     Invitation,
     LoginBucket,
@@ -368,7 +367,7 @@ async def settings(tenant: str, session: Session, account: User):
     policies = load_all_policies()
     return {"policy": ws.policy, "policies": [{"id": k, "name": p.display_name} for k, p in policies.items()],
             "provider": "Google Gemini", "credential_configured": bool(ws.provider_secret),
-            "shared_inference": shared_inference_allowed(tenant) and bool(os.getenv("GEMINI_API_KEY"))}
+            "shared_inference": False}
 
 
 @router.put("/workspaces/{tenant}/policy")
@@ -396,6 +395,8 @@ async def change_provider(tenant: str, data: ProviderSettings, session: Session,
     encrypted = encrypt_provider_key(tenant, key)
     if not secrets.compare_digest(decrypt_provider_key(tenant, encrypted), key):
         raise HTTPException(503, "Workspace credential storage unavailable.")
+    from gateway.workspace_governance import save
+    await save(session, tenant, account, None, reset=True)
     ws.provider_secret = encrypted
     await session.commit()
     return {"credential_configured": True}
@@ -405,6 +406,8 @@ async def change_provider(tenant: str, data: ProviderSettings, session: Session,
 async def remove_provider(tenant: str, session: Session, account: User):
     await membership(session, account, tenant, MANAGERS, lock=True)
     ws = await session.get(Workspace, tenant)
+    from gateway.workspace_governance import save
+    await save(session, tenant, account, None, reset=True)
     ws.provider_secret = None
     await session.commit()
 

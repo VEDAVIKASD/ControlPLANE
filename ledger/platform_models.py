@@ -1,5 +1,5 @@
 """Developer-platform records. Workspace IDs are the ledger tenant IDs."""
-from sqlalchemy import CheckConstraint, ForeignKey, String, Text
+from sqlalchemy import JSON, BigInteger, CheckConstraint, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ledger.models import Base
@@ -77,3 +77,13 @@ class Activation(Base):
     workspace_id: Mapped[str] = mapped_column(ForeignKey("platform_workspaces.id"), unique=True)
     digest: Mapped[str] = mapped_column(String(64), unique=True)
     expires_at: Mapped[int]
+
+
+class GovernanceRevision(Base):
+    """Immutable snapshots. The composite key also arbitrates concurrent first writes."""
+    __tablename__ = "workspace_governance"
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("platform_workspaces.id"), primary_key=True)
+    revision: Mapped[int] = mapped_column(primary_key=True)
+    actor: Mapped[str] = mapped_column(ForeignKey("platform_accounts.id"))
+    approved_at: Mapped[int] = mapped_column(BigInteger)
+    settings: Mapped[dict] = mapped_column(JSON)

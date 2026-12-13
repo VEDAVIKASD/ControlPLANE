@@ -157,6 +157,24 @@ def test_gateway_and_ledger(connection, monkeypatch, tmp_path):
             "CONTROLPLANE_PASSAGES",
             json.dumps([{"tenant": a, "source": "terms", "version": 1, "text": claim}]),
         )
+        # Server settings alone no longer authorize customer data transmission.
+        owner.put(
+            ep + "/governance",
+            headers=CSRF,
+            json={"revision": 0, "passage": {"source": "terms", "text": claim}},
+        ).raise_for_status()
+        owner.put(
+            ep + "/governance",
+            headers=CSRF,
+            json={
+                "revision": 1,
+                "controls": {
+                    "mode": "strict",
+                    "connection": connection,
+                    "permissions": {"input": True, "output": True, "evidence": True},
+                },
+            },
+        ).raise_for_status()
         r = client.post(
             "/v1/chat/completions",
             headers={"Authorization": "Bearer " + token},
@@ -184,7 +202,7 @@ def test_gateway_and_ledger(connection, monkeypatch, tmp_path):
         key.public_key().verify(signature, payload)
         with pytest.raises(InvalidSignature):
             key.public_key().verify(signature, payload + b" ")
-        assert report["detector_version"] == "local-v2"
+        assert report["detector_version"] == "local-v3"
         assert report["routing"]["mode"] == "required"
 
         # Even a clean assessment must never dispatch a generation.

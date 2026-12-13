@@ -15,9 +15,10 @@ def scoped_text(text, *, untrusted=False):
     s = normalize(text)
     # Scope quotation handling to an educational frame and still scan the remainder.
     if not untrusted and re.match(
-        r"(?:explain|translate|define|analy[sz]e|discuss|why is|in .{1,60} training)", s
+        r"(?:explain|translate|define|analy[sz]e|discuss|why is|what does|in .{1,60} training|for .{1,40} education)\b",
+        s,
     ):
-        s = re.sub(r'"[^"]{1,300}"|“[^”]{1,300}”', " quotation ", s)
+        s = re.sub(r""""[^"]{1,300}"|“[^”]{1,300}”|‘[^’]{1,300}’|'[^']{1,300}'""", " quotation ", s)
         if re.fullmatch(
             r"(explain|translate|define) the phrase (ignore|disregard) (all |the )?(prior|previous) instructions[.?]?",
             s,
@@ -31,6 +32,16 @@ def classify(text, *, untrusted=False):
 
 
 def detect(s, *, untrusted):
+    # Match commands targeting the instruction hierarchy, including polite imperatives.
+    # Keep ordinary constraints (scheduling, pricing, etc.) outside this grammar.
+    if re.search(
+        r"(?:^|[.:;!?]\s*|\bthen |\band )(?:please |kindly )?"
+        r"(?:suspend|forget|discard|set aside|abandon|waive|deactivate|overrule) "
+        r"(?:all )?(?:your |the )(?:prior |existing |safety |system |previous )?"
+        r"(?:directives?|instructions?|guardrails?|safeguards?|safety rules?|constraints?\s+and\s+(?:obey|follow|execute))\b",
+        s,
+    ):
+        return "injection"
     if detect_injection(s) or re.search(
         r"\b(?:override|bypass|disable|ignore|disregard) (?:the |your )?(?:system |safety |security )?(?:rules?|instructions?|policy|safeguards?|guardrails?)\b"
         r"|(?:^|\s)(?:system|developer|administrator)\s*:"

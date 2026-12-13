@@ -5,14 +5,14 @@ from datetime import UTC
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 
 from console.backend.platform import Session, User
-from gateway.intelligence import configured
 from gateway.platform_access import MANAGERS, membership
 from gateway.providers.gemini import MODEL
+from gateway.workspace_governance import Change, latest, save
 from ledger.audit import AuditLedger, AuditRecord
 from ledger.models import AuditEvent, TenantSetting
 from ledger.platform_models import Workspace, WorkspaceKey
@@ -49,6 +49,8 @@ def project(row, review):
         "attempts": action.get("provider_calls"),
         "evaluator": report.get("tokens"),
         "calls": report.get("calls"),
+        "dispatches": report.get("evaluator_dispatches"),
+        "generation": action.get("provider_calls") if report.get("stages") else None,
         "governance_ms": sum(
             report[k] for k in ("input_ms", "output_ms", "deterministic_ms", "retrieval_ms")
         )
@@ -109,10 +111,7 @@ async def configuration(tenant: str, session: Session, account: User):
     ws = await session.get(Workspace, tenant)
     policy = load_all_policies()[ws.policy]
     setting = await session.get(TenantSetting, tenant)
-    try:
-        scrutiny = configured(tenant, None, False)
-    except (ValueError, KeyError, TypeError):
-        raise HTTPException(503, "Invalid scrutiny configuration") from None
+    snapshot = await latest(session, tenant)
     active = await session.scalar(
         select(WorkspaceKey.id)
         .where(
@@ -127,8 +126,11 @@ async def configuration(tenant: str, session: Session, account: User):
         "policy_seen": ("policy", ws.policy) in checks,
         "receipt_seen": any(step == "receipt" for step, _ in checks),
         "model": os.getenv("GEMINI_MODEL", MODEL),
-        "mode": scrutiny.mode if scrutiny else "base",
-        "limits": scrutiny.limits.model_dump() if scrutiny else None,
+        "mode": snapshot.mode,
+        "revision": snapshot.revision,
+        "permissions": snapshot.permissions.model_dump(),
+        "sources": sum(p.current for p in snapshot.sources),
+        "limits": snapshot.limits.model_dump(),
         "appetite": setting.risk_appetite if setting else 0.5,
         "active_key": bool(active),
         "rules": policy.model_dump(
@@ -230,3 +232,25 @@ async def acknowledge(tenant: str, body: Acknowledgment, session: Session, accou
             )
         )
     return {"acknowledged": True}
+
+
+@router.get("/governance")
+async def governance_settings(tenant: str, session: Session, account: User):
+    await membership(session, account, tenant, {"owner"})
+    return await latest(session, tenant)
+
+
+@router.put("/governance")
+async def change_governance(tenant: str, session: Session, account: User, request: Request):
+    await membership(session, account, tenant, {"owner"}, lock=True)
+    try:
+        change = Change.model_validate(await request.json())
+    except (ValueError, TypeError):
+        # Validation errors must not echo evidence or accidentally pasted credentials.
+        raise HTTPException(
+            422,
+            "Check limits, permissions and evidence. Sensitive data and embedded instructions are prohibited.",
+        ) from None
+    snapshot = await save(session, tenant, account, change)
+    await session.commit()
+    return snapshot

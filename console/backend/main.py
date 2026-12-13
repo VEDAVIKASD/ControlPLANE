@@ -751,7 +751,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
             "claims": [
                 {
                     "claim_id": c.claim_id,
-                    "claim_text": c.claim_text,
+                    "claim_text": c.claim_text if request_row.decision == "ALLOW" else None,
                     "verdict": c.verdict,
                     "risk_labels": c.risk_labels,
                     "provenance": c.provenance,

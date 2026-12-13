@@ -28,7 +28,6 @@ The endpoint supports one non-streaming completion per request.
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 import os
 import re
@@ -42,7 +41,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from detectors.injection import detect_injection, is_untrusted_role, neutralize
 from detectors.pii.regex_pii import quick_pii_scan
 from gateway.access import Principal, hosted, principal
-from gateway.enforcement import release, safe_failure
+from gateway.enforcement import release, safe_failure, stages, uncommitted
 from gateway.intelligence import Index, Scrutiny, configured, elapsed, sensitive
 from gateway.middleware.cost_breaker import estimate_tokens
 from gateway.platform_access import (
@@ -56,6 +55,7 @@ from gateway.providers.gemini import GeminiProvider
 from gateway.providers.openai_compatible import VercelGatewayProvider
 from gateway.providers.synthetic_demo import SyntheticDemoProvider
 from gateway.providers.transport import Dispatch, dispatch
+from gateway.workspace_governance import fingerprint, latest, resolve
 from ledger.audit import AuditLedger, AuditRecord
 from ledger.models import AuditEvent, RequestReservation, TenantSetting
 from policy.appetite import apply_risk_appetite
@@ -195,8 +195,20 @@ async def chat_completions(request: Request):
         async with asyncio.timeout(45):
             return await _complete(request, request_id)
     except TimeoutError:
+        if hasattr(request.state, "pending_report"):
+            return uncommitted(
+                request.state.pending_report, request_id, "audit_timeout", 504, request.state.usage
+            )
         raise HTTPException(504, "Gateway request deadline reached.", headers=headers) from None
     except SQLAlchemyError:
+        if hasattr(request.state, "pending_report"):
+            return uncommitted(
+                request.state.pending_report,
+                request_id,
+                "audit_unavailable",
+                503,
+                request.state.usage,
+            )
         raise HTTPException(503, "Audit storage unavailable.", headers=headers) from None
     except HTTPException as exc:
         exc.headers = {**(exc.headers or {}), **headers}
@@ -237,6 +249,9 @@ async def _complete(request: Request, request_id: str):
     ):
         async with request.app.state.sessionmaker() as session:
             workspace = await key_workspace(session, auth[1], "inference")
+            # Pair the consent revision with the credential under the same workspace lock.
+            await session.refresh(workspace, with_for_update={"read": True})
+            snapshot = await latest(session, workspace.id)
             identity = Principal(workspace.id, "gateway")
     else:
         identity = principal(request)
@@ -268,7 +283,10 @@ async def _complete(request: Request, request_id: str):
         raise HTTPException(status_code=400, detail=f"unknown tenant '{tenant_id}'")
 
     try:
-        scrutiny = configured(tenant_id, workspace, demo_mode)
+        if workspace:
+            scrutiny = resolve(workspace, snapshot)
+        else:
+            scrutiny = configured(tenant_id, workspace, demo_mode)
     except (ValueError, KeyError, TypeError):
         raise HTTPException(503, "Invalid governance configuration") from None
 
@@ -291,6 +309,10 @@ async def _complete(request: Request, request_id: str):
             missing_connection = True
 
     conversation_id = _extension_field(body, "conversation_id")
+    if conversation_id is not None and (
+        not isinstance(conversation_id, str) or len(conversation_id) > 64
+    ):
+        raise HTTPException(422, "Invalid conversation ID")
     turn_id = _turn_id(body)
     sessionmaker = request.app.state.sessionmaker
     start = time.perf_counter()
@@ -315,6 +337,7 @@ async def _complete(request: Request, request_id: str):
 
     policy = await _effective_policy(sessionmaker, tenant_id, base_policy)
 
+    resolved_ms = elapsed(handler_start)
     # --- Cost circuit breaker (Scene 5): checked before any provider call. ---
     tokens = estimate_tokens(_prompt_text(body))
     over_limit = not request.app.state.cost_breaker.check_and_record(
@@ -344,11 +367,9 @@ async def _complete(request: Request, request_id: str):
 
     pre_start = time.perf_counter()
     if scrutiny:
-        policy_bytes = json.dumps(
-            [policy.model_dump(mode="json"), scrutiny.mode, scrutiny.limits.model_dump()],
-            sort_keys=True,
-        ).encode()
-        scrutiny.policy_version = hashlib.sha256(policy_bytes).hexdigest()
+        scrutiny.policy_version = fingerprint(
+            policy, scrutiny, policy_key, request.app.state.tool_specs
+        )
         scrutiny.unknown = policy.unverifiable_handling.value.upper()
         if missing_connection:
             scrutiny.judge = None
@@ -358,17 +379,22 @@ async def _complete(request: Request, request_id: str):
             customer
             and isinstance(body.get("tools"), list)
             and any(
-                not isinstance(t, dict)
+                not policy.tool_calls.enabled
+                or not isinstance(t, dict)
                 or not isinstance(t.get("function"), dict)
                 or not isinstance(t["function"].get("name"), str)
                 or t["function"]["name"] not in request.app.state.tool_specs
                 for t in body.get("tools", [])
-                if isinstance(body.get("tools"), list)
             )
         ):
-            scrutiny.add("input", "request", "tool_risk", "BLOCK", "unregistered tool")
+            scrutiny.add(
+                "input", "request", "tool_risk", "BLOCK", "tool unavailable or unregistered"
+            )
         else:
-            await scrutiny.before(upstream_payload)
+            try:
+                await scrutiny.before(upstream_payload)
+            except Exception:  # noqa: BLE001 - local assessment must fail closed
+                scrutiny.failure("input", "request", "local input unavailable")
         if missing_connection and not scrutiny.hold():
             scrutiny.failure("input", "request", "missing workspace credential")
     input_ms = elapsed(pre_start)
@@ -443,11 +469,15 @@ async def _complete(request: Request, request_id: str):
         if scrutiny and content is None and not _message(upstream_response).get("tool_calls"):
             scrutiny.failure("output", "response", "unsupported completion")
         if content is not None:
-            governance = (
-                governance_engine.evaluate(content, policy, turn_id=turn_id, safety_only=True)
-                if customer
-                else governance_engine.evaluate(content, policy, turn_id=turn_id)
-            )
+            if customer:
+                try:
+                    governance = governance_engine.evaluate(
+                        content, policy, turn_id=turn_id, safety_only=True
+                    )
+                except Exception:  # noqa: BLE001 - no output release on detector failure
+                    scrutiny.failure("output", "response", "local output unavailable")
+            else:
+                governance = governance_engine.evaluate(content, policy, turn_id=turn_id)
 
     if (
         error is None
@@ -574,6 +604,14 @@ async def _complete(request: Request, request_id: str):
                         )
                     ):
                         tool_decision.decision = Remediation.BLOCK
+                    # A caller-supplied conversation ID is never proof of verified origin.
+                    if (
+                        customer
+                        and policy.tool_calls.require_verified_provenance
+                        and tool_decision.sink in policy.tool_calls.consequential_sinks
+                        and tool_decision.decision == Remediation.ALLOW
+                    ):
+                        tool_decision.decision = Remediation.ESCALATE
                     tool_decisions.append(tool_decision)
 
                     bucket = remediation_to_decision(tool_decision.decision)
@@ -604,6 +642,16 @@ async def _complete(request: Request, request_id: str):
     deterministic_ms = max(0, elapsed(deterministic_start) - provider_seconds * 1000)
     post_start = time.perf_counter()
     if scrutiny:
+        if customer and governance:
+            for i, claim in enumerate(governance.claims):
+                if claim.remediation and claim.remediation != Remediation.ALLOW:
+                    scrutiny.add(
+                        "output",
+                        f"span:{i}",
+                        "sensitive" if claim.pii_categories else "policy",
+                        claim.remediation,
+                        "local output safety",
+                    )
         if (
             held
             or error
@@ -626,7 +674,13 @@ async def _complete(request: Request, request_id: str):
                 "output", "response", "none", "ALLOW", "no releasable output", status="skipped"
             )
         else:
-            await scrutiny.after(content or "")
+            try:
+                # Evaluate the candidate for release, never removed spans.
+                await scrutiny.after(
+                    (_message_content(upstream_response) if customer else content) or ""
+                )
+            except Exception:  # noqa: BLE001 - keep malformed evidence and detector errors private
+                scrutiny.failure("output", "response", "local output unavailable")
         for i, tool in enumerate(tool_decisions):
             if tool.decision in (Remediation.BLOCK, Remediation.ESCALATE):
                 scrutiny.add("output", str(i), "tool_risk", tool.decision, "tool policy")
@@ -639,10 +693,11 @@ async def _complete(request: Request, request_id: str):
     latency_ms = (time.perf_counter() - start) * 1000
     decision = "ERROR" if error is not None else decision_value.value
 
+    enforcement_start = time.perf_counter()
     if not error:
         upstream_response = release(upstream_response, decision)
     withheld = decision in ("BLOCK", "ESCALATE", "ERROR")
-    if withheld:
+    if withheld or (customer and decision == "MODIFY"):
         model_used = getattr(provider, "fixed_model", None) if invoked else None
         injection_detections = []
     provider_name = (
@@ -687,10 +742,22 @@ async def _complete(request: Request, request_id: str):
             output_ms=round(max(0, output_ms - report["retrieval_ms"]), 3),
             deterministic_ms=round(deterministic_ms, 3),
         )
+
+        report["stages"] = stages(
+            scrutiny, report, resolved_ms, held, error, provider_seconds, elapsed(enforcement_start)
+        )
+        report["generation"] = {
+            "adapter_invocations": int(invoked),
+            "dispatches": generation.sent,
+            "responses": generation.responses,
+            "failed_dispatches": generation.sent if error else 0,
+        }
         request_action["governance"] = report
     reported = [call.get("usage") if isinstance(call, dict) else None for call in calls]
     if error and error.usage:
         reported[0] = error.usage
+    if error and customer and isinstance(provider, GeminiProvider) and not generation.sent:
+        reported = []  # local adapter rejection has no billable generation
     usage = {}
     for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
         values = [item.get(key) if isinstance(item, dict) else None for item in reported]
@@ -731,10 +798,10 @@ async def _complete(request: Request, request_id: str):
         values = [part.get(detail) if isinstance(part, dict) else None for part in parts]
         if all(type(value) is int and value >= 0 for value in values):
             usage[field] = {detail: sum(values)}
-    request_action["provider_ms"] = round(provider_seconds * 1000, 2)
-    external_calls = (
-        generation.sent if customer and isinstance(provider, GeminiProvider) else len(calls)
+    request_action["provider_ms"] = (
+        None if customer and not generation.sent else round(provider_seconds * 1000, 2)
     )
+    external_calls = generation.sent if customer else len(calls)
     request_action["provider_calls"] = external_calls
     request_action["adapter_invocations"] = int(invoked)
     request_action["http_dispatches"] = generation.sent
@@ -752,8 +819,12 @@ async def _complete(request: Request, request_id: str):
         model_used = "controlplane-synthetic-demo"
 
     original_tier = governance.tier if governance else 0
-    if scrutiny and decision in ("BLOCK", "ESCALATE", "ERROR"):
-        governance = None  # No raw claims in detail rows or response on holds.
+    # Legacy offline taint correlation retains its internal rows. Customer holds store findings only.
+    if withheld and scrutiny:
+        governance = None
+    if customer:
+        request.state.pending_report = report
+        request.state.usage = usage
     audit_start = time.perf_counter()
     async with sessionmaker() as session:
         ledger = AuditLedger(session)
@@ -784,7 +855,8 @@ async def _complete(request: Request, request_id: str):
                         turn_id=turn_id,
                         claim_id=claim.claim_id,
                         claim_text=None
-                        if claim.remediation
+                        if customer
+                        or claim.remediation
                         in {Remediation.REMOVE, Remediation.BLOCK, Remediation.REDACT}
                         else claim.text,
                         verdict=claim.verdict.value if claim.verdict else None,
@@ -820,6 +892,24 @@ async def _complete(request: Request, request_id: str):
         await session.commit()
 
     if error is not None:
+        if customer:
+            from fastapi.responses import JSONResponse
+
+            return JSONResponse(
+                status_code=error.status,
+                headers={"X-Request-ID": request_id, "X-ControlPlane-Error": error.code},
+                content={
+                    "detail": "Inference unavailable.",
+                    "controlplane": {
+                        "request_id": request_id,
+                        "decision": "ERROR",
+                        "error_code": error.code,
+                        "governance": report,
+                        "provider_calls": external_calls,
+                    },
+                    "usage": usage,
+                },
+            )
         raise HTTPException(error.status, str(error), headers={"X-ControlPlane-Error": error.code})
 
     assert upstream_response is not None
@@ -856,7 +946,8 @@ async def _complete(request: Request, request_id: str):
             {
                 "claim_id": c.claim_id,
                 "text": None
-                if withheld
+                if customer
+                or withheld
                 or c.remediation
                 in {Remediation.REMOVE, Remediation.BLOCK, Remediation.REDACT, Remediation.ESCALATE}
                 else c.text,
@@ -876,6 +967,7 @@ async def _complete(request: Request, request_id: str):
                 "tainted_args": list(d.tainted_args.keys()),
             }
             for d in tool_decisions
+            if not (customer and withheld)
         ],
     }
     return upstream_response
