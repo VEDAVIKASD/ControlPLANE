@@ -1,3 +1,26 @@
+# Phase 4B · Local acceptance · 13 December 2026
+
+Application `62c3c1e214023ade86d6db100870a1dfd63afd7a` on the verified PR #7 parent `3b6ce229df27a4a06199a18424106e4283ae8e35`. [Compare all twelve pages](CUSTOMER_CONSOLE.md#visual-comparison). The owner confirmed hosted Phase 4 acceptance. These Phase 4B results are local only.
+
+| Check | Observed result |
+| --- | --- |
+| Python | 246 passed with external TCP connects blocked. Includes authorization, workspace separation, ledger and receipt regressions. Starlette warned about the deprecated TestClient httpx integration. |
+| Node 24 | Four passed. Two existing grant scope and expiry tests plus signature, event binding, unsigned and tampered receipt checks in two new tests. |
+| Local PostgreSQL 19 | A nonmember received 403. After invitation, an admin and owner raced opposite judgments. HTTP 200 and 409, exactly one review row, audit chain verified. Private disposable cluster, no Neon writes. |
+| Builds | Next.js production build, TypeScript no-emit check and Vite build passed. Ruff passed on both changed Python scripts. |
+| Chromium | 12 routes × 2 workspace states × 2 themes × 5 widths (320, 390, 768, 1024, 1440 px). All 240 document and main overflow checks passed. Tables and code may scroll internally. |
+| Accessibility | 48 axe scans at 1440 px across both themes and states returned zero violations for wcag2a, wcag2aa and wcag21aa tags. Enter sign-in and language selection, arrow-key threshold adjustment, Escape dismissal and mobile navigation focus return passed. |
+
+The browser used a production Next build and SQLite-backed FastAPI test transport. North had 21 synthetic requests and South started empty. Checks covered a legacy deep link, receipt signature and acknowledgment, policy review, pagination, search, decision filtering, a confirmed judgment, key creation/rotation/revocation, placeholder provider storage, viewer restrictions, workspace switching, retry and expired-session redirect. Offline examples made no gateway requests. Live submission received an intercepted 503. No real provider calls, customer records or hosted credentials were used.
+
+## Reproduction and limits
+
+Run `python -m pytest -q` in a clean environment, then `node --test showcase/lib/receipt-access.test.mjs showcase/customer/verification.test.mjs`. Run `npm run typecheck && npm run build` in showcase and `npm run build` in console/frontend. For the additional race, run `PG_BIN=/path/to/postgresql/bin PYTHONPATH=. python tests/postgres/review_race.py` as a non-root user with initdb and pg_ctl available. It initializes a temporary loopback-only server. Follow [browser reproduction](CUSTOMER_CONSOLE.md#local-browser-reproduction) separately.
+
+Automated desktop scans and selected keyboard paths cannot establish full accessibility. Physical devices, screen readers, Safari, Firefox, successful live responses and an authenticated Phase 4B deployment remain untested. The signing fingerprint needs an independent trust anchor. The existing benchmark misses and reporting limits remain unchanged.
+
+---
+
 # Phase 4 · Hosted recovery preflight · 12 December 2026
 
 On 9d1c0a5, /healthz returned 200 and anonymous /api/platform/me returned 401, but /api/receipt-public-key returned 500 before the signing override. Invalid signing configuration now produces a sanitized 503 and cannot issue signatures. Full local regression including malformed signing configuration passed 246 Python tests and both Node tests.
