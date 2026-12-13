@@ -55,6 +55,7 @@ from console.backend.customer import router as customer_router
 from console.backend.workspace_scope import console_scope
 from ledger.receipt import sign_receipt, verification_key
 from ledger.audit import AuditLedger, AuditRecord, verify_chain
+from gateway import governance_preflight, preview_preflight
 from ledger.db import get_engine, get_sessionmaker
 from ledger.models import AuditEvent, TenantSetting
 from policy.loader import load_all_policies
@@ -216,6 +217,8 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.engine = engine or get_engine()
+        if governance_preflight.applies(app.state.engine.url):
+            await preview_preflight.check_preview(app.state.engine)
         app.state.sessionmaker = get_sessionmaker(app.state.engine)
         yield
         await app.state.engine.dispose()

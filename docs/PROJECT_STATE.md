@@ -1,12 +1,37 @@
-# Phase 4C · Local review · 13 December 2026
+# Phase 4C · Preview configuration · 13 December 2026
+
+PR #9 remains draft. Git deployment is disabled for `feature/governance-activation`. The configuration is staged, with no deployment or live inference. The independent Phase 4B Preview retains its existing scope and startup behavior.
+
+## Isolated environment
+
+Neon project `weathered-meadow-29902981`, branch `br-dark-cherry-aqv8dvxq`, direct compute `ep-dry-meadow-aqe53e4h`. The application must use `controlplane_governance_activation` as `cp_governance_preview`. Migration 003 is installed. The read-only migration and append-only grants checks passed through Neon. No tenant data was seeded.
+
+Vercel project `tle-error/controlplane` has eight overrides for Preview on this Git branch only.
+
+| Variable | Binding |
+| --- | --- |
+| `CONTROLPLANE_DATABASE_URL` | Sensitive, explicit isolated runtime connection with `sslmode=verify-full` |
+| `CONTROLPLANE_PROVIDER_ENCRYPTION_KEY` | Sensitive, dedicated Fernet key |
+| `CONTROLPLANE_RECEIPT_SIGNING_KEY` | Sensitive, dedicated Ed25519 seed |
+| `CONTROLPLANE_PLATFORM_ENABLED` | `1` |
+| `CONTROLPLANE_PLATFORM_SHARED_INFERENCE` | `0` |
+| `CONTROLPLANE_DEMO_FIXTURE` | `1` |
+| `UPSTREAM_PROVIDER` | `google_gemini` |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
+
+The dedicated public signing key is `p7d1lgXKmkxFMRQDoPK7NINZmEoEb97BTDRNcCrvyk4=` (Base64). SHA-256 over its 32 raw bytes is `7e0b5e178807633b50a2e7cf56cd11d16bf642aba959123189f2f40dc84f6e8a`. This pin belongs only to Phase 4C. It does not assert continuity with any earlier identity.
+
+Both Python services must complete the private startup preflight before accepting traffic. A future separately approved deployment must demonstrate the real client handshake, startup checks, and a matching hosted public key. Do not substitute a generic integration URL, disable certificate checks or remove the Git guard. See [QA evidence](QA_REPORT.md).
+
+## Earlier Phase 4C local review · 13 December 2026
 
 The accepted Phase 4B parent is PR #8, `feature/customer-console-ux` at `dfcc8d48668db35631bd54083e41f2fe1b56e0b0`. Its [pinned Preview](https://controlplane-28p5mgxr3-tle-error.vercel.app/console) and ControlPlane HQ remain unchanged. Earlier Phase 4B notes below are historical.
 
 The stacked branch `feature/governance-activation` has application tree `4a70b63756ca5d120de4a18875f044a117ae38f4` at commit `177fd679595085589df7c1a9dc4dfd38b4051e70`. Subsequent documentation includes the frozen benchmark replays. [Implementation, migration review and screenshots](GOVERNANCE_ACTIVATION.md) · [Local results and limitations](QA_REPORT.md).
 
-Workspace requests now use the existing hybrid engine, a mandatory local floor, explicit evaluation permissions, versioned owner evidence and a single release boundary. The default is Standard without evaluator permission. Migration 003 is additive and was exercised only on a disposable local database. No hosted migration, deployment, account edit, key transfer or remote inference was performed for this work.
+Workspace requests now use the existing hybrid engine, a mandatory local floor, explicit evaluation permissions, versioned owner evidence and a single release boundary. The default is Standard without evaluator permission. The initial implementation exercised migration 003 locally. The configuration checkpoint above supersedes that infrastructure status.
 
-**Stop for owner review.** Git deployment is disabled for this branch. Separate approval is needed for an isolated Preview, database setup and any provider traffic. Verify the exact revision, host isolation, grants, customer sign-in, owner-only controls, withdrawal, intervention receipts and review isolation with disposable tenants. Leave production, the Phase 4B workspace and Phase 5 untouched.
+**Stop for owner review.** Git deployment is disabled for this branch. Separate approval is needed for deployment and any provider traffic. Verify the exact revision, host isolation, grants, customer sign-in, owner-only controls, withdrawal, intervention receipts and review isolation with disposable tenants. Leave production, the Phase 4B workspace and Phase 5 untouched.
 
 ---
 

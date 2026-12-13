@@ -1,4 +1,22 @@
-# Phase 4C · Local acceptance · 13 December 2026
+# Phase 4C · Configuration and startup validation · 13 December 2026
+
+Based on `006efcbebf48f1c4cc44a5b6d654f9ee2bd9527c`. [Isolated bindings and public identity](PROJECT_STATE.md). PR #9 remains draft with Git deployment disabled.
+
+## Remote configuration evidence
+
+- Read back eight branch-specific Preview entries. The database URL and both independent private keys are Sensitive. The other five entries are encrypted. Independently recomputed the SHA-256 pin from the public bytes using OpenSSL and sha256sum. No private value was read back from Vercel.
+- Neon SQL executed as `cp_governance_preview` in `controlplane_governance_activation`. The application migration and privilege predicates both returned true. Accounts, workspaces, governance history and audit events were still empty. No writes to Neon during configuration.
+- Direct asyncpg connection failed during DNS resolution (`gaierror -3`) before client TLS. Neon SQL results cannot prove the application handshake. No hosted application checks, deployment, credential provisioning for users or external model calls. A future approved deployment must verify both service startups and compare the served public key to the pin.
+
+## Local evidence
+
+- 306 Python tests passed in 130.82 seconds, including service startup checks. Starlette emitted its existing TestClient deprecation warning. Four Node tests passed. Next.js production build, TypeScript no-emit and Vite with TypeScript build passed.
+- A disposable loopback PostgreSQL 19 fixture used a test CA and synthetic identities. The SQLAlchemy/asyncpg path negotiated TLS 1.3. Untrusted issuer and wrong hostname both failed closed. A column-level UPDATE grant failed the restricted-grants check and a removed positive-revision constraint failed the migration check. The fixture used no Neon or Vercel private values.
+- In the separate PostgreSQL race suite, competing governance edits and opposing review decisions each produced one 200 and one 409. Admin access was rejected and the audit chain verified.
+- Local Chromium with mocked transports completed 12 routes × two workspace states × two themes × five widths (240 overflow checks) and 48 axe scans with no reported violations. The first run timed out capturing a screenshot. Only the screenshot deadline was extended in the temporary retry harness. Keyboard, workspace switch, viewer restrictions, receipt, retry and session-loss checks passed. No manual screen-reader audit.
+- Ruff remains red with 54 findings, identical to the base by path, code and message. No new findings.
+
+## Earlier Phase 4C local acceptance · 13 December 2026
 
 Tested application commit `177fd679595085589df7c1a9dc4dfd38b4051e70` against PR #8 parent `dfcc8d48668db35631bd54083e41f2fe1b56e0b0`. [Architecture and seven screenshots](GOVERNANCE_ACTIVATION.md#review-evidence).
 
