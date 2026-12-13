@@ -75,6 +75,15 @@ function Inspect({
         rows={[
           ["Policy", r.policy],
           ["Routing", g?.routing?.mode],
+          [
+            "Release",
+            ["BLOCK", "ESCALATE", "ERROR"].includes(r.decision)
+              ? "Withheld"
+              : r.decision === "MODIFY"
+                ? "Sanitized"
+                : "Approved",
+          ],
+          ["Operational error", action?.error_code],
           ["Provider", action?.provider],
           ["Model", action?.model_used],
           ["Inference tokens", action?.usage?.total_tokens],
@@ -109,6 +118,9 @@ function Inspect({
       {r.decision === "ESCALATE" && (
         <section className="stack">
           <h2>Human review</h2>
+          <p>
+            Acknowledgment records your judgment. The response stays withheld.
+          </p>
           <p>
             {vote
               ? (vote.agree ? "Agreed" : "Disagreed") +

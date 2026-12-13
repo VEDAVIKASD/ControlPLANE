@@ -157,7 +157,16 @@ export function Integration() {
             ]}
           />
           <p className="notice">
-            Saving checks encrypted storage only. No inference request is sent.
+            Saving checks encrypted storage only. Replacing or removing a key
+            clears evaluator consent.
+          </p>
+          <p>
+            Evaluation · {c.mode} ·{" "}
+            {Object.entries(c.permissions || {})
+              .filter(([, v]) => v)
+              .map(([k]) => k)
+              .join(", ") || "No permissions"}{" "}
+            · <a href="/console/policies#governance">Review permissions</a>
           </p>
           {manager ? (
             <>

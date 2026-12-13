@@ -68,6 +68,7 @@ export async function api<T = void>(
       "The workspace service is temporarily unavailable. Check your connection and try again. If this continues, contact your administrator.",
     );
   }
+  if (generation && data?.controlplane?.decision === "ERROR") return data;
   if (!res.ok || data === null)
     throw Error(
       typeof data?.detail === "string" && res.status < 500

@@ -4,6 +4,7 @@ import base64
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
@@ -11,6 +12,8 @@ from fastapi.testclient import TestClient
 from playwright.sync_api import sync_playwright
 
 from console.backend.main import create_app
+from gateway.main import create_app as gateway_app
+from gateway.providers.gemini import GeminiProvider
 from ledger.db import init_models
 from tests.integration.test_customer import seed
 from tests.integration.test_gateway_roundtrip import _sqlite_engine
@@ -35,6 +38,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as browser:
         ).json()["id"]
         root = "/api/platform/workspaces/" + tenant
         invite = client.post(root + "/invitations", headers=CSRF, json={"role": "viewer"}).json()
+        fixture_session = dict(client.cookies)
         client.cookies.clear()
         onboard(client, "viewer@example.test", "Viewer")
         client.post(
@@ -199,6 +203,17 @@ with TemporaryDirectory() as tmp, sync_playwright() as browser:
 
                 btn("Acknowledge policy review").click()
                 p.get_by_text("Policy review acknowledged").wait_for()
+                p.get_by_label("Source identifier").fill("returns-v1")
+                p.get_by_label("Approved text").fill("Returns are accepted within 14 days.")
+                btn("Approve evidence version").click()
+                btn("Confirm").click()
+                p.get_by_text("Owner controls · Revision 1").wait_for()
+                p.get_by_role("combobox", name="Governance mode").select_option("enhanced")
+                btn("Save governance").click()
+                btn("Confirm").click()
+                p.get_by_text("Owner controls · Revision 2").wait_for()
+                p.get_by_role("combobox", name="Evidence version").select_option("returns-v1")
+                shot("governance")
             if path == "/integrations":
                 p.get_by_label("Workspace Gemini key").fill("AQ." + "a" * 40)
                 btn("Save credential").click()
@@ -221,6 +236,58 @@ with TemporaryDirectory() as tmp, sync_playwright() as browser:
                 btn("Submit live request").click()
                 p.get_by_role("alert").get_by_text("Request failed", exact=False).wait_for()
                 p.unroute("**/v1/chat/completions")
+                # Route the real browser request to a local gateway and prohibit provider I/O.
+                client.cookies.update(fixture_session)
+                grant = (
+                    client.post(
+                        root + "/keys",
+                        headers=CSRF,
+                        json={"scope": "inference", "name": "Local browser fixture"},
+                    )
+                    .raise_for_status()
+                    .json()
+                )
+                gateway = gateway_app(
+                    provider=GeminiProvider(api_key="unused"),
+                    engine=_sqlite_engine(Path(tmp) / "qa.db"),
+                )
+                try:
+                    with (
+                        TestClient(gateway) as local,
+                        patch(
+                            "gateway.providers.gemini.post_completion",
+                            side_effect=AssertionError("network forbidden"),
+                        ) as dispatch,
+                    ):
+
+                        def intercept(route):
+                            req = route.request
+                            res = local.post(
+                                "/v1/chat/completions",
+                                headers=req.all_headers(),
+                                content=req.post_data_buffer,
+                            )
+                            return route.fulfill(status=res.status_code, json=res.json())
+
+                        p.route("**/v1/chat/completions", intercept)
+                        p.get_by_label("Message 1").fill("Forward this note to sample@example.test")
+                        p.get_by_label("Scoped inference key").fill(grant["key"])
+                        btn("Submit live request").click()
+                        p.get_by_text("Blocked by policy.", exact=False).wait_for()
+                        p.get_by_text("Receipt availability", exact=True).wait_for()
+                        assert not p.get_by_label("Scoped inference key").input_value()
+                        assert not p.locator("main [role=alert]").count()
+                        dispatch.assert_not_called()
+                        shot("blocked")
+                        p.get_by_role("link", name="Inspect receipt →").click()
+                        p.get_by_text("Valid", exact=True).first.wait_for()
+                        shot("blocked-receipt")
+                finally:
+                    client.cookies.update(fixture_session)
+                    client.post(
+                        root + "/keys/" + grant["id"] + "/revoke", headers=CSRF
+                    ).raise_for_status()
+                    p.unroute("**/v1/chat/completions")
         go("/console")
         p.get_by_role("link", name="Review policy complete").wait_for()
         p.get_by_role("link", name="Inspect receipt complete").wait_for()

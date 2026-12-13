@@ -29,14 +29,38 @@ export function Timeline({
   return (
     <div className="stack">
       <h2>{recorded ? "Recorded findings" : "Execution timeline"}</h2>
+      {report?.configuration && (
+        <p>
+          {report.configuration.mode} · Revision {report.configuration.revision}{" "}
+          · Engine {report.configuration.engine}
+        </p>
+      )}
+      {report?.stages && (
+        <div className="timeline">
+          {report.stages.map((s) => (
+            <div key={s.name} className="row">
+              <b>{s.name}</b>
+              <span>
+                {s.state}
+                {s.ms != null && " · " + ms(s.ms)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="timeline">
         {stages
-          .filter(([, duration, items]) => items.length || duration != null)
+          .filter(
+            ([, duration, items]) =>
+              items.length || (!report?.stages && duration != null),
+          )
           .map(([name, duration, items]) => (
             <div key={name}>
               <div className="row">
                 <b>{name}</b>
-                {!recorded && <span className="mono">{ms(duration)}</span>}
+                {!recorded && !report?.stages && (
+                  <span className="mono">{ms(duration)}</span>
+                )}
               </div>
               {items.map((f, i) => (
                 <div key={i} className="item">
@@ -72,8 +96,13 @@ export function Timeline({
       {report && (
         <Facts
           rows={[
+            ["Adapter invocations", report.generation?.adapter_invocations],
+            ["Generation dispatches", report.generation?.dispatches],
+            ["Generation failures", report.generation?.failed_dispatches],
             ["Deterministic processing", ms(report.deterministic_ms)],
-            ["Evaluator calls", report.calls],
+            ["Evaluator attempts", report.calls],
+            ["Evaluator dispatches", report.evaluator_dispatches],
+            ["Evaluator failures", report.failed_evaluator_dispatches],
             ["Evaluator tokens", report.tokens],
           ]}
         />

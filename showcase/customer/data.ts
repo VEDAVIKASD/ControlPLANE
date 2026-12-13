@@ -10,6 +10,8 @@ export type Activity = {
   provider: string | null;
   model: string | null;
   inference: number | null;
+  dispatches?: number | null;
+  generation?: number | null;
   attempts: number | null;
   provider_ms: number | null;
   evaluator: number | null;
@@ -22,6 +24,16 @@ export type Activity = {
 };
 export type RecordList = { limited: boolean; rows: Activity[] };
 export type Assessment = Report & {
+  configuration?: { mode: string; revision: number; engine: string };
+  stages?: { name: string; state: string; ms: number | null }[];
+  generation?: {
+    adapter_invocations: number;
+    dispatches: number;
+    responses: number;
+    failed_dispatches: number;
+  };
+  evaluator_dispatches?: number;
+  failed_evaluator_dispatches?: number;
   policy_version?: string;
   routing?: { mode: string };
   rationale?: string[];
@@ -35,6 +47,7 @@ export type Detail = {
     decision: string;
     created_at: string;
     action?: {
+      error_code?: string;
       provider?: string;
       model_used?: string;
       governance?: Assessment;
@@ -55,6 +68,9 @@ export type Settings = {
 export type Config = {
   model: string;
   mode: string;
+  revision: number;
+  sources: number;
+  permissions: Record<string, boolean>;
   active_key: boolean;
   policy_seen: boolean;
   receipt_seen: boolean;
