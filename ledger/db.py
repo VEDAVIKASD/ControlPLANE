@@ -156,6 +156,7 @@ def get_engine(database_url: str | None = None) -> AsyncEngine:
     return create_async_engine(
         norm_url,
         pool_pre_ping=True,
+        hide_parameters=True,
         connect_args=connect_args,
     )
 

@@ -54,3 +54,10 @@ test("unsigned and tampered records", async () => {
     "Failed",
   );
 });
+test("reject inconsistent receipt envelopes even with a valid signature", async () => {
+  for (const change of [{ decision: "BLOCK" }, { chain: "failed" }, { persisted: false }]) {
+    const status = await verify({ ...r, ...change }, d, key);
+    assert.equal(status.signature, "Valid");
+    assert.equal(status.payload, "Failed");
+  }
+});

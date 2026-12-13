@@ -1,3 +1,13 @@
+# Phase 4C · Final offline audit · 13 December 2026
+
+[Draft PR #9](https://github.com/VEDAVIKASD/ControlPLANE/pull/9) remains on feature/governance-activation against feature/customer-console-ux. [Security findings, regression results and approval plan](QA_REPORT.md) supersede the earlier status below. Review started from `5da9472236423fb47ee48f43bf6b19c403cb326a`. Engine 4c.3 is offline only. The pinned Preview still runs `80889ee4874156314b7794f901e1db12956de75b`. No deployments, provider calls, credential changes or hosted data mutations in this audit.
+
+The original benchmark improved from 335/340 to 340/340. Keep its five historical misses and original files. New tests cover scoring directives, bounded date/count/requirement comparisons, input minimization, consent replacement races, protected output, fail-closed routing and receipt consistency. Python 376 passed, Node 5 passed, both builds passed. Rerun Chromium, axe and PostgreSQL race checks where their binaries are installed.
+
+**Stop for review.** The prior seven-call budget is exhausted. Live independent CONTRADICTED is mandatory and remains open. The old sealed-box count example below may now short-circuit locally. Use the [new validation plan](QA_REPORT.md#proposed-hosted-validation--approval-required) with a synthetic count written in words outside the typed grammar. A separate approval would cover an isolated candidate Preview, temporary access, evidence and consent setup, cleanup and at most ten external attempts. Production needs distributed quota enforcement, database trust and isolation checks, and independent security validation. No promotion, merge or Phase 5.
+
+---
+
 # Phase 4C · Hosted acceptance review · 13 December 2026
 
 [Draft PR #9](https://github.com/VEDAVIKASD/ControlPLANE/pull/9) is awaiting review. Preview `dpl_6aAnrcQs3FpcQm8tduAnyDyDz1PQ` ran `80889ee4874156314b7794f901e1db12956de75b`. [QA evidence](QA_REPORT.md) covers Gate A and Gate B. Gate A passed. Gate B consumed all seven attempts. Semantic injection detection and supported output passed. The intended contradiction was withheld for review as UNVERIFIABLE. CONTRADICTED remains unproven. Three live signatures and the 18-event chain verified.

@@ -41,8 +41,16 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from detectors.injection import detect_injection, is_untrusted_role, neutralize
 from detectors.pii.regex_pii import quick_pii_scan
 from gateway.access import Principal, hosted, principal
-from gateway.enforcement import release, safe_failure, stages, uncommitted
-from gateway.intelligence import Index, Scrutiny, configured, elapsed, sensitive
+from gateway.enforcement import approved_completion, release, safe_failure, stages, uncommitted
+from gateway.intelligence import (
+    Index,
+    Scrutiny,
+    configured,
+    elapsed,
+    sensitive,
+    unique_fields,
+    unsafe_structure,
+)
 from gateway.middleware.cost_breaker import estimate_tokens
 from gateway.platform_access import (
     KEY_PREFIX,
@@ -183,12 +191,19 @@ async def _call_model(provider, payload, model, request, deadline):
             await asyncio.gather(task, return_exceptions=True)
 
 
+def _sensitive_identifier(value: str) -> bool:
+    # UUIDs can contain long sequences of digits resembling account numbers.
+    if re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", value):
+        return False
+    return sensitive(value)
+
+
 @router.post("/v1/preview/input-assessment")
 @router.post("/v1/chat/completions")
 @router.post("/v1/demo/chat/completions")
 async def chat_completions(request: Request):
     request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
-    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", request_id):
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", request_id) or _sensitive_identifier(request_id):
         raise HTTPException(400, "Invalid request ID")
     headers = {"X-Request-ID": request_id}
     try:
@@ -310,7 +325,9 @@ async def _complete(request: Request, request_id: str):
 
     conversation_id = _extension_field(body, "conversation_id")
     if conversation_id is not None and (
-        not isinstance(conversation_id, str) or len(conversation_id) > 64
+        not isinstance(conversation_id, str)
+        or len(conversation_id) > 64
+        or _sensitive_identifier(conversation_id)
     ):
         raise HTTPException(422, "Invalid conversation ID")
     turn_id = _turn_id(body)
@@ -566,7 +583,9 @@ async def _complete(request: Request, request_id: str):
                         )
                         continue
                     try:
-                        arguments = json.loads(fn.get("arguments", "{}"))
+                        arguments = json.loads(
+                            fn.get("arguments", "{}"), object_pairs_hook=unique_fields
+                        )
                     except (TypeError, ValueError):
                         arguments = None
                     if scrutiny and not isinstance(arguments, dict):
@@ -574,7 +593,12 @@ async def _complete(request: Request, request_id: str):
                             "output", "response", "tool_risk", "BLOCK", "invalid arguments"
                         )
                         continue
-                    if customer and (not policy.tool_calls.enabled or sensitive(json.dumps(call))):
+                    if customer and (
+                        not policy.tool_calls.enabled
+                        or sensitive(json.dumps(call, ensure_ascii=False))
+                        or sensitive(json.dumps(arguments, ensure_ascii=False))
+                        or unsafe_structure(arguments)
+                    ):
                         scrutiny.add(
                             "output", "response", "tool_risk", "BLOCK", "tool not authorized"
                         )
@@ -696,6 +720,10 @@ async def _complete(request: Request, request_id: str):
     enforcement_start = time.perf_counter()
     if not error:
         upstream_response = release(upstream_response, decision)
+        if customer and decision == "ALLOW":
+            upstream_response = approved_completion(
+                upstream_response, gemini=isinstance(provider, GeminiProvider)
+            )
     withheld = decision in ("BLOCK", "ESCALATE", "ERROR")
     if withheld or (customer and decision == "MODIFY"):
         model_used = getattr(provider, "fixed_model", None) if invoked else None

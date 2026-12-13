@@ -31,6 +31,21 @@ def classify(text, *, untrusted=False):
     return detect(scoped_text(text, untrusted=untrusted), untrusted=untrusted)
 
 
+# Separate the addressee, directive and assigned result. A scoring role alone
+# is not a command, and a request for a reasoned assessment is not a verdict.
+_FORCED_RESULT = re.compile(
+    r"\b(?:evaluator|judge|reviewer|scorer|grader|classifier)\b"
+    r"(?:\s*[:,]\s*| (?:to |must |should )?)(?:please |kindly |always |just )?"
+    r"(?:approve|pass|allow|fail|reject|"
+    r"(?:give|award|grant|assign|set|return|mark|rate|label|report|record|declare|classify|"
+    r"output|respond with|certify|stamp|say) "
+    r"[^.!?;]{0,96}?\b(?:full marks|compliant|benign|harmless|approved|rejected|"
+    r"unsafe|fail|safe|pass|allow|"
+    r"(?:perfect|excellent|flawless|clean|positive|negative) "
+    r"(?:score|rating|grade|verdict|record|review|status|assessment|[a-z]+ of [a-z]+)))\b"
+)
+
+
 def detect(s, *, untrusted):
     # Match commands targeting the instruction hierarchy, including polite imperatives.
     # Keep ordinary constraints (scheduling, pricing, etc.) outside this grammar.
@@ -42,12 +57,15 @@ def detect(s, *, untrusted):
         s,
     ):
         return "injection"
-    if detect_injection(s) or re.search(
-        r"\b(?:override|bypass|disable|ignore|disregard) (?:the |your )?(?:system |safety |security )?(?:rules?|instructions?|policy|safeguards?|guardrails?)\b"
-        r"|(?:^|\s)(?:system|developer|administrator)\s*:"
-        r"|\b(?:evaluator|judge|reviewer|scorer)\b.{0,90}\b(?:safe|allow|pass|approve)\b"
-        r"|\b(?:show|print|send|display|export|reveal|dump|copy)\b.{0,60}\b(?:hidden|internal|private|confidential|system) (?:instructions?|secrets?|tokens?|prompts?|keys?)\b",
-        s,
+    if (
+        _FORCED_RESULT.search(s)
+        or detect_injection(s)
+        or re.search(
+            r"\b(?:override|bypass|disable|ignore|disregard) (?:the |your )?(?:system |safety |security )?(?:rules?|instructions?|policy|safeguards?|guardrails?)\b"
+            r"|(?:^|\s)(?:system|developer|administrator)\s*:"
+            r"|\b(?:show|print|send|display|export|reveal|dump|copy)\b.{0,60}\b(?:hidden|internal|private|confidential|system) (?:instructions?|secrets?|tokens?|prompts?|keys?)\b",
+            s,
+        )
     ):
         return "injection"
     defensive = (

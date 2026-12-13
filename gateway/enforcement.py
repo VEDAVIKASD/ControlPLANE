@@ -3,6 +3,36 @@
 from gateway.providers.base import ProviderError
 
 
+def approved_completion(response, *, gemini):
+    """Keep the approved assistant surface, never opaque extensions or traces."""
+    choice = response["choices"][0]
+    message = choice["message"]
+    approved = {"role": "assistant", "content": message.get("content")}
+    if message.get("tool_calls"):
+        approved["tool_calls"] = [
+            {
+                "type": "function",
+                "id": call.get("id"),
+                "function": {k: call["function"][k] for k in ("name", "arguments")},
+            }
+            for call in message["tool_calls"]
+        ]
+    if gemini and "gemini_steps" in message:
+        # The native adapter reconstructs reference slots without thought text.
+        approved["gemini_steps"] = [
+            {k: slot[k] for k in ("type", "id", "length", "signature") if k in slot}
+            for slot in message["gemini_steps"]
+        ]
+    finish = choice.get("finish_reason")
+    if finish not in ("stop", "length", "tool_calls", "content_filter"):
+        finish = "tool_calls" if "tool_calls" in approved else "stop"
+    result = {k: response[k] for k in ("id", "model", "created", "object") if k in response}
+    result["choices"] = [{"index": 0, "finish_reason": finish, "message": approved}]
+    if gemini and "provider_metadata" in response:
+        result["provider_metadata"] = response["provider_metadata"]
+    return result
+
+
 def release(response, decision):
     if decision not in ("ALLOW", "MODIFY", "BLOCK", "ESCALATE"):
         return {"error": {"message": "Response unavailable."}}

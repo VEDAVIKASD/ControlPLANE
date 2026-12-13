@@ -18,7 +18,7 @@ from gateway.platform_access import decrypt_provider_key
 from ledger.audit import AuditLedger, AuditRecord
 from ledger.platform_models import GovernanceRevision, Workspace
 
-ENGINE = "4c.2"
+ENGINE = "4c.3"
 
 
 class Permissions(Strict):
@@ -96,7 +96,8 @@ async def save(session, tenant, actor, change, *, reset=False):
     ws = await session.get(Workspace, tenant, with_for_update=True, populate_existing=True)
     old = await latest(session, tenant)
     if reset:
-        if not any(old.permissions.model_dump().values()):
+        # A pending consent form must not silently apply to a replacement key.
+        if not ws.provider_secret and not any(old.permissions.model_dump().values()):
             return
         controls = Controls.model_validate(
             old.model_dump(exclude={"revision", "sources", "permissions"})

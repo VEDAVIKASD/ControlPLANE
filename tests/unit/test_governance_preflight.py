@@ -53,6 +53,7 @@ def test_system_trust_store(preview, monkeypatch):
     factory = MagicMock()
     monkeypatch.setattr("ledger.db.create_async_engine", factory)
     get_engine(str(engine.url).replace("ssl=", "sslmode="))
+    assert factory.call_args.kwargs["hide_parameters"] is True
     ctx = factory.call_args.kwargs["connect_args"]["ssl"]
     assert ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname
 

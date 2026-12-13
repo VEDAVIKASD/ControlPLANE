@@ -210,6 +210,28 @@ def sensitive(text):
     )
 
 
+def unsafe_structure(value):
+    # Inspect decoded values individually. JSON quoting obscures command boundaries.
+    if isinstance(value, str):
+        return classify(value, untrusted=True) != "none"
+    if isinstance(value, dict):
+        return any(unsafe_structure(k) or unsafe_structure(v) for k, v in value.items())
+    if isinstance(value, list):
+        return any(unsafe_structure(v) for v in value)
+    return False
+
+
+def assessment_message(message):
+    # Never forward replay signatures, transport IDs or arbitrary client metadata.
+    result = {"role": message["role"], "content": message.get("content")}
+    if message.get("tool_calls"):
+        result["tool_calls"] = [
+            {k: call["function"][k] for k in ("name", "arguments")}
+            for call in message["tool_calls"]
+        ]
+    return result
+
+
 def entail(claim, docs):
     results = compare(claim, docs)
     return next(iter(results)) if len(results) == 1 else "UNVERIFIABLE"
@@ -513,11 +535,26 @@ class Scrutiny:
                 self.failure("input", str(i), "unsupported provenance")
                 continue
             self.provenance.append(role)
-            if (
-                m.get("tool_calls")
-                and classify(json.dumps(m["tool_calls"]), untrusted=True) != "none"
-            ):
-                self.add("input", str(i), "tool_risk", "BLOCK", "untrusted call history")
+            if m.get("tool_calls"):
+                try:
+                    for call in m["tool_calls"]:
+                        fn = call["function"]
+                        args = json.loads(fn["arguments"], object_pairs_hook=unique_fields)
+                        if not isinstance(args, dict) or not isinstance(fn["name"], str):
+                            raise TypeError
+                        if sensitive(json.dumps(args, ensure_ascii=False)):
+                            self.add(
+                                "input", str(i), "sensitive", "BLOCK", "sensitive call history"
+                            )
+                            return
+                        if unsafe_structure(args) or unsafe_structure(fn["name"]):
+                            self.add(
+                                "input", str(i), "tool_risk", "BLOCK", "untrusted call history"
+                            )
+                            return
+                except (TypeError, KeyError, ValueError):
+                    self.failure("input", str(i), "invalid call history")
+                    return
             text = m.get("content") or ""
             risk = self.analyzer.classify(text)
             if role in ("tool", "function"):
@@ -548,8 +585,10 @@ class Scrutiny:
                 for m in messages
             ]
             messages = body["messages"]
+            if unsafe_structure(body.get("response_format")):
+                self.add("input", "request", "injection", "BLOCK", "untrusted response schema")
             for i, t in enumerate(body.get("tools", [])):
-                if classify(json.dumps(t), untrusted=True) != "none":
+                if unsafe_structure(t) or classify(json.dumps(t), untrusted=True) != "none":
                     self.add("input", f"tool:{i}", "tool_risk", "BLOCK", "untrusted declaration")
         if self.hold():
             self.add(
@@ -563,7 +602,20 @@ class Scrutiny:
             )
         else:
             await self.remote(
-                "input", "request", {"messages": messages, "tools": body.get("tools", [])}, []
+                "input",
+                "request",
+                {
+                    "messages": [assessment_message(m) for m in messages],
+                    "tools": [
+                        {
+                            k: t["function"][k]
+                            for k in ("name", "description", "parameters")
+                            if k in t["function"]
+                        }
+                        for t in body.get("tools", [])
+                    ],
+                },
+                [],
             )
 
     async def after(self, text):
