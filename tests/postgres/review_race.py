@@ -32,6 +32,15 @@ def run(port, password):
     app = create_app(engine=engine)
     with TestClient(app) as owner, TestClient(app) as admin:
         owner.portal.call(init_models, engine)
+
+        async def apply_migration():
+            # Fresh throwaway cluster only. Reproduce upgrading the pre-4C schema.
+            async with engine.begin() as connection:
+                await connection.exec_driver_sql("DROP TABLE workspace_governance")
+                sql = Path("ledger/migrations/003_workspace_governance.sql").read_text()
+                await connection.exec_driver_sql(sql)
+
+        owner.portal.call(apply_migration)
         tenant, _ = onboard(owner, "owner@example.test", "A")
         onboard(admin, "admin@example.test", "B")
         root = "/api/platform/workspaces/" + tenant
@@ -58,10 +67,25 @@ def run(port, password):
             statuses = sorted(pool.map(submit, [owner, admin]))
         assert statuses == [200, 409], statuses
 
+        config = root + "/governance"
+        assert admin.get(config).status_code == 403
+
+        def change(mode):
+            gate.wait(10)
+            return owner.put(
+                config, headers=CSRF, json={"revision": 0, "controls": {"mode": mode}}
+            ).status_code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            assert sorted(pool.map(change, ["strict", "enhanced"])) == [200, 409]
+        assert owner.get(config).json()["revision"] == 1
+        print("Migration applied, owner race [200,409], admin rejected")
+
         async def verify():
             async with app.state.sessionmaker() as session:
                 rows = (await session.scalars(select(AuditEvent).order_by(AuditEvent.id))).all()
                 assert len([r for r in rows if r.kind == "human_review"]) == 1
+                assert len([r for r in rows if r.kind == "governance_edit"]) == 1
                 assert verify_chain(rows)
 
         owner.portal.call(verify)

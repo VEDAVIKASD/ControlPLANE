@@ -15,6 +15,7 @@ export type Receipt = {
   request_id: string;
   tenant_id: string;
   chain: string;
+  decision: string | null;
   persisted: boolean;
   signed_receipt?: { algorithm: string; signature: string; payload: string };
 };
@@ -44,6 +45,8 @@ export async function verify(
     const c = JSON.parse(new TextDecoder().decode(raw));
     const match =
       r.persisted &&
+      r.chain === "verified" &&
+      r.decision === d.decision &&
       r.tenant_id === d.tenant_id &&
       r.request_id === d.request_id &&
       c.version === 1 &&

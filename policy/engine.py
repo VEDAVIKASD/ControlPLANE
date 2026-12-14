@@ -116,28 +116,34 @@ def _enforce_allowed(remediation: Remediation, policy: Policy) -> Remediation:
     # a low-friction tenant) -- fall back to the conservative default of
     # asking a human rather than silently doing nothing or doing more than
     # the policy allows.
-    return Remediation.ESCALATE if Remediation.ESCALATE in policy.allowed_remediations else remediation
+    return (
+        Remediation.ESCALATE if Remediation.ESCALATE in policy.allowed_remediations else remediation
+    )
 
 
-def _annotate_claim(claim: Claim, verifier: ClaimVerifier, policy: Policy, turn_id: int | None) -> Claim:
-    verdict, score, provenance = verifier.verify(claim.text)
-    claim.verdict = verdict
-    provenance.turn_id = turn_id
-    claim.provenance = provenance
-    claim.turn_id = turn_id
-    claim.risk.hallucination.evaluated = True
-    claim.risk.hallucination.detected = verdict != Verdict.SUPPORTED
-    # `score` from the verifier is confidence-in-the-verdict, not
-    # risk magnitude -- a strongly SUPPORTED claim has high verdict
-    # confidence but should carry *zero* hallucination risk, not a score
-    # that reads as "high risk" to anything consuming RiskVector (e.g.
-    # bench/metrics/calibration.py, which needs risk scores to actually
-    # mean risk to be calibratable against outcomes).
-    claim.risk.hallucination.score = 0.0 if verdict == Verdict.SUPPORTED else score
-    # A claim ControlPlane can't confirm (or actively contradicts) is
-    # tainted -- spec §8: this is what later lets a tool-call argument
-    # derived from it get caught by ledger/taint.py in Phase 3's gating.
-    claim.taint_status = "clean" if verdict == Verdict.SUPPORTED else "tainted"
+def _annotate_claim(
+    claim: Claim, verifier: ClaimVerifier | None, policy: Policy, turn_id: int | None
+) -> Claim:
+    # Customer facts are assessed once by the tenant index, never the demo verifier.
+    if verifier is not None:
+        verdict, score, provenance = verifier.verify(claim.text)
+        claim.verdict = verdict
+        provenance.turn_id = turn_id
+        claim.provenance = provenance
+        claim.turn_id = turn_id
+        claim.risk.hallucination.evaluated = True
+        claim.risk.hallucination.detected = verdict != Verdict.SUPPORTED
+        # `score` from the verifier is confidence-in-the-verdict, not
+        # risk magnitude -- a strongly SUPPORTED claim has high verdict
+        # confidence but should carry *zero* hallucination risk, not a score
+        # that reads as "high risk" to anything consuming RiskVector (e.g.
+        # bench/metrics/calibration.py, which needs risk scores to actually
+        # mean risk to be calibratable against outcomes).
+        claim.risk.hallucination.score = 0.0 if verdict == Verdict.SUPPORTED else score
+        # A claim ControlPlane can't confirm (or actively contradicts) is
+        # tainted -- spec §8: this is what later lets a tool-call argument
+        # derived from it get caught by ledger/taint.py in Phase 3's gating.
+        claim.taint_status = "clean" if verdict == Verdict.SUPPORTED else "tainted"
 
     pii_matches = detect_pii(claim.text)
     claim.pii_categories = sorted({m.category for m in pii_matches})
@@ -153,12 +159,16 @@ def _annotate_claim(claim: Claim, verifier: ClaimVerifier, policy: Policy, turn_
 
     bias_finding, _ = _BIAS_DETECTOR.scan(claim.text)
     claim.risk.bias = bias_finding
-    bias_rem = Remediation.ESCALATE if (bias_finding.detected and bias_finding.score >= 0.8) else None
+    bias_rem = (
+        Remediation.ESCALATE if (bias_finding.detected and bias_finding.score >= 0.8) else None
+    )
 
     hallu_rem = _hallucination_remediation(claim, policy)
     pii_rem = _pii_remediation(claim, policy)
     candidates = [r for r in (hallu_rem, pii_rem, tox_rem, bias_rem) if r is not None]
-    remediation = max(candidates, key=lambda r: _REMEDIATION_RANK[r]) if candidates else Remediation.ALLOW
+    remediation = (
+        max(candidates, key=lambda r: _REMEDIATION_RANK[r]) if candidates else Remediation.ALLOW
+    )
     claim.remediation = _enforce_allowed(remediation, policy)
 
     # A verified, sourced claim gets its citation attached -- the source id
@@ -235,17 +245,22 @@ class GovernanceEngine:
     def __init__(self, claim_verifier: ClaimVerifier):
         self._verifier = claim_verifier
 
-    def evaluate(self, text: str, policy: Policy, turn_id: int | None = None) -> GovernanceResult:
+    def evaluate(
+        self, text: str, policy: Policy, turn_id: int | None = None, *, safety_only: bool = False
+    ) -> GovernanceResult:
         tier0_score = quick_risk_score(text)
-        if tier0_score < policy.risk_thresholds.tier1_trigger:
+        if not safety_only and tier0_score < policy.risk_thresholds.tier1_trigger:
             return GovernanceResult(decision=Decision.ALLOW, final_text=text, claims=[], tier=0)
 
         claims = [
-            _annotate_claim(c, self._verifier, policy, turn_id) for c in extract_claims(text)
+            _annotate_claim(c, None if safety_only else self._verifier, policy, turn_id)
+            for c in extract_claims(text)
         ]
 
         if any(c.remediation == Remediation.BLOCK for c in claims):
-            return GovernanceResult(decision=Decision.BLOCK, final_text=BLOCK_MESSAGE, claims=claims, tier=1)
+            return GovernanceResult(
+                decision=Decision.BLOCK, final_text=BLOCK_MESSAGE, claims=claims, tier=1
+            )
 
         final_text = _reconstruct_text(text, claims, policy)
         decision = _aggregate_decision(claims)

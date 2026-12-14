@@ -83,6 +83,17 @@ export function ReceiptView({ event }: { event: Detail["request"] }) {
           <h3>Signing key · SHA-256</h3>
           <code>{result.fingerprint || "Unavailable"}</code>
           <h3>Policy fingerprint</h3>
+          {event.action?.governance?.configuration ? (
+            <p>
+              {event.action.governance.configuration.mode} · Revision{" "}
+              {event.action.governance.configuration.revision} ·{" "}
+              {event.decision}
+            </p>
+          ) : (
+            <p>
+              Historical event. Missing fingerprints cannot be reconstructed.
+            </p>
+          )}
           <code>
             {event.action?.governance?.policy_version || "Unavailable"}
           </code>

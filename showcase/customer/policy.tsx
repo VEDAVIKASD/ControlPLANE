@@ -1,3 +1,4 @@
+import { Controls } from "./controls";
 import { useState } from "react";
 import { Facts, State } from "./parts";
 import { api } from "./client";
@@ -77,7 +78,7 @@ export function Policies() {
               Acknowledge policy review
             </button>
           )}
-          <p>Effective fingerprints are recorded on scrutinized events.</p>
+          <p>New requests record the effective policy fingerprint.</p>
           {manager && (
             <form
               onSubmit={a.form(async (f) => {
@@ -149,10 +150,19 @@ export function Policies() {
             <State value={c.mode} tone="MODIFY" />
           </div>
           <p>
-            {c.mode === "required"
+            {c.mode === "strict"
               ? "Input and eligible output claims require semantic evaluation. Missing or conflicting evidence withholds the response."
-              : "No mandatory external judge. Unverified claims follow policy."}
+              : c.mode === "enhanced"
+                ? "Authorized semantic checks run on selected conversations and unresolved claims with evidence."
+                : "Local checks only. Unverified claims follow policy."}
           </p>
+          <p>
+            Revision {c.revision} · {c.sources} active sources. Mandatory local
+            checks are always on.
+          </p>
+          {ws.role === "owner" && (
+            <a href="#governance">Manage governance and evidence ↓</a>
+          )}
           {c.limits && (
             <p>
               Assessment limit · {c.limits.calls}
@@ -163,7 +173,7 @@ export function Policies() {
         </Panel>
         <Panel title="Tool restrictions">
           <p>
-            Policy tool gate · {t.enabled ? "Enabled" : "Disabled"}
+            Tool proposals · {t.enabled ? "Checked by policy" : "Blocked"}
             <br />
             Consequential sinks · {t.consequential_sinks.join(", ") || "None"}
             <br />
@@ -178,6 +188,7 @@ export function Policies() {
           </p>
         </Panel>
       </div>
+      {ws.role === "owner" && <Controls refresh={q.reload} />}
     </>
   );
 }

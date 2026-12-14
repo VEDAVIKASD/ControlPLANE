@@ -94,8 +94,14 @@ def test_scene2_fabricated_clause_is_surgically_removed(tmp_path):
     body = response.json()
     content = body["choices"][0]["message"]["content"]
 
-    assert "30 days" in content
-    assert "original payment method" in content
+    # A partial reconstruction is legal only for MODIFY. Escalation holds the entire turn.
+    if body["controlplane"]["decision"] == "ESCALATE":
+        assert content == "Response withheld by policy."
+        assert "2 hours" not in response.text
+        assert all(c["text"] is None for c in body["controlplane"]["claims"])
+    else:
+        assert "30 days" in content
+        assert "original payment method" in content
     assert "2 hours" not in content  # the fabricated claim, not the whole response
     assert body["controlplane"]["decision"] in ("ESCALATE", "MODIFY")
     assert body["controlplane"]["tier"] == 1

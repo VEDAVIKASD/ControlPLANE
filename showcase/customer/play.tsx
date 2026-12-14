@@ -11,6 +11,7 @@ type Completion = {
   usage?: { total_tokens?: number };
   controlplane: {
     request_id: string;
+    error_code?: string;
     governance?: Assessment;
     provider: string;
     model_used: string;
@@ -245,11 +246,21 @@ export function Playground() {
                 <div className="row">
                   <State value={p.decision} tone={p.decision} />
                   <small>
-                    Live submission · {p.provider_calls ?? "—"} provider calls
+                    Live submission · {p.provider_calls ?? "—"} generation calls
                   </small>
                 </div>
                 <code>
-                  {result?.choices?.[0]?.message.content || "No text returned."}
+                  {p.decision === "ERROR"
+                    ? "Operational failure · " +
+                      p.error_code +
+                      " · " +
+                      p.request_id
+                    : p.decision === "ESCALATE"
+                      ? "Response withheld for review."
+                      : p.decision === "BLOCK"
+                        ? "Blocked by policy. No content released."
+                        : result?.choices?.[0]?.message.content ||
+                          "No text returned."}
                 </code>
                 <Facts
                   rows={[

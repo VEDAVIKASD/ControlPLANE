@@ -105,7 +105,9 @@ export function Summary({ usage = false }: { usage?: boolean }) {
       .filter((x): x is number => typeof x === "number");
     if (!values.length) return "—";
     const sum = values.reduce((x, y) => x + y, 0);
-    return sum.toLocaleString();
+    return (
+      sum.toLocaleString() + (values.length < rows.length ? " (partial)" : "")
+    );
   }
   const c = config.data;
   const setup = c ? (
@@ -141,7 +143,9 @@ export function Summary({ usage = false }: { usage?: boolean }) {
         ["Requests", rows.length],
         ["Inference tokens", stat("inference")],
         ["Evaluator tokens", stat("evaluator")],
-        ["Evaluator calls", stat("calls")],
+        ["Evaluator attempts", stat("calls")],
+        ["Generation dispatches", stat("generation")],
+        ["Evaluator dispatches", stat("dispatches")],
       ]
     : [
         ["Requests", rows.length],

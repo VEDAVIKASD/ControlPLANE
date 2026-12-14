@@ -1,3 +1,84 @@
+# Phase 4C · Ready for closure review · 14 December 2026
+
+[Draft PR #9](https://github.com/VEDAVIKASD/ControlPLANE/pull/9) continues on `feature/governance-activation`. The [accepted Preview](https://controlplane-mpbgklkes-tle-error.vercel.app/console) remains at `891467b911c44464753f5044ab2554b547dd3359`, engine 4c.3. This checkpoint supersedes earlier pending Gate B notes. See the [reconciliation](QA_REPORT.md#phase-4c-reconciliation--14-december-2026).
+
+All five controlled decisions reconciled, including independent semantic CONTRADICTED at event 28. Five fresh Ed25519 receipts and five policy fingerprints verified. The 10 historic dispatches consumed 904 tokens. No further calls are authorized. Event 29 exceeded its authorized ceiling setting (128 vs 64, nine output tokens used). Event 31's ceiling remains unknown. Final-only cleanup is complete through revision 6. Its consent reset appended event 32, preserving the original 31. North and South remain isolated.
+
+The branch fixes collapsed consent and evidence checkboxes and records the normalized Gemini generation ceiling for future single dispatches, even when withheld. Both changes passed offline regression. The accepted deployment still runs the prior UI and metadata behavior. Keep automatic deployment disabled, PR #9 draft and Phase 5 paused pending owner review. No production approval.
+
+---
+
+# Phase 4C · Gate A authentication correction · 13 December 2026
+
+[Draft PR #9](https://github.com/VEDAVIKASD/ControlPLANE/pull/9) continues on `feature/governance-activation`. The [4c.3 candidate](https://controlplane-qmijoqo7c-tle-error.vercel.app/console) is deployment `dpl_A11XdXnBQiNZ7bJF8CASou9d8Cof` at `b3e0da842dab2634ebf5693f1d1be95fab21de0e`. Its Gate A startup checks passed. Both this candidate and the earlier 4c.1 Preview returned 503 for a bare anonymous audit request. The shared service authentication helper checked registry availability before checking for a credential.
+
+Local validation passed 385 Python tests, five Node tests, both frontend builds and TypeScript. The correction has not been deployed. Anonymous requests now receive a generic 401 on protected routes that reach the helper. A presented bearer credential still requires a functioning registry. Workspace authorization, local development mode and receipt contracts are unchanged. See the [validation record](QA_REPORT.md#phase-4c--gate-a-authentication-correction).
+
+**Review gate.** Keep automatic deployment disabled. A separately approved Preview is needed to confirm the corrected responses on Vercel. Keep Gate B paused. The prior seven-call budget is exhausted and live semantic CONTRADICTED remains outstanding. No merge, production change or Phase 5 work. Earlier checkpoints below describe their own revisions.
+
+---
+
+# Phase 4C · Final offline audit · 13 December 2026
+
+[Draft PR #9](https://github.com/VEDAVIKASD/ControlPLANE/pull/9) remains on feature/governance-activation against feature/customer-console-ux. [Security findings, regression results and approval plan](QA_REPORT.md) supersede the earlier status below. Review started from `5da9472236423fb47ee48f43bf6b19c403cb326a`. Engine 4c.3 is offline only. The pinned Preview still runs `80889ee4874156314b7794f901e1db12956de75b`. No deployments, provider calls, credential changes or hosted data mutations in this audit.
+
+The original benchmark improved from 335/340 to 340/340. Keep its five historical misses and original files. New tests cover scoring directives, bounded date/count/requirement comparisons, input minimization, consent replacement races, protected output, fail-closed routing and receipt consistency. Python 376 passed, Node 5 passed, both builds passed. Rerun Chromium, axe and PostgreSQL race checks where their binaries are installed.
+
+**Stop for review.** The prior seven-call budget is exhausted. Live independent CONTRADICTED is mandatory and remains open. The old sealed-box count example below may now short-circuit locally. Use the [new validation plan](QA_REPORT.md#proposed-hosted-validation--approval-required) with a synthetic count written in words outside the typed grammar. A separate approval would cover an isolated candidate Preview, temporary access, evidence and consent setup, cleanup and at most ten external attempts. Production needs distributed quota enforcement, database trust and isolation checks, and independent security validation. No promotion, merge or Phase 5.
+
+---
+
+# Phase 4C · Hosted acceptance review · 13 December 2026
+
+[Draft PR #9](https://github.com/VEDAVIKASD/ControlPLANE/pull/9) is awaiting review. Preview `dpl_6aAnrcQs3FpcQm8tduAnyDyDz1PQ` ran `80889ee4874156314b7794f901e1db12956de75b`. [QA evidence](QA_REPORT.md) covers Gate A and Gate B. Gate A passed. Gate B consumed all seven attempts. Semantic injection detection and supported output passed. The intended contradiction was withheld for review as UNVERIFIABLE. CONTRADICTED remains unproven. Three live signatures and the 18-event chain verified.
+
+North is disconnected at Strict revision 7 with evaluator permissions off. South remained disconnected. No active keys or sessions remain. No more Gemini calls without separate approval. Keep Phase 5 paused and PR #9 draft.
+
+## Offline follow-up · PR #9
+
+The [offline investigation](QA_REPORT.md) verified event 17's archived signature and the QA-HOURS@2 digest. The actual withheld claim remains unavailable. First visitor time can differ from opening time. The hosted outcome remains unchanged.
+
+Engine 4c.2 fixes a separate deterministic opening-time parsing gap for exact times, noon and matched weekday or weekend scopes. No deployment. All 325 Python tests passed, including 19 new synthetic checks. The existing 340-case suite retained five holdout misses. Dates, item counts and explicit conditions still need semantic judgment for the tested conflicts. The clock fix needs no live calls. A live semantic contradiction claim would require independent authorization, a new budget and evidence that reaches the output judge. The seven-attempt budget is exhausted.
+
+## Historical preparation notes
+
+# Phase 4C · Preview configuration · 13 December 2026
+
+PR #9 remains draft. Git deployment is disabled for `feature/governance-activation`. The configuration is staged, with no deployment or live inference. The independent Phase 4B Preview retains its existing scope and startup behavior.
+
+## Isolated environment
+
+Neon project `weathered-meadow-29902981`, branch `br-dark-cherry-aqv8dvxq`, direct compute `ep-dry-meadow-aqe53e4h`. The application must use `controlplane_governance_activation` as `cp_governance_preview`. Migration 003 is installed. The read-only migration and append-only grants checks passed through Neon. No tenant data was seeded.
+
+Vercel project `tle-error/controlplane` has eight overrides for Preview on this Git branch only.
+
+| Variable | Binding |
+| --- | --- |
+| `CONTROLPLANE_DATABASE_URL` | Sensitive, explicit isolated runtime connection with `sslmode=verify-full` |
+| `CONTROLPLANE_PROVIDER_ENCRYPTION_KEY` | Sensitive, dedicated Fernet key |
+| `CONTROLPLANE_RECEIPT_SIGNING_KEY` | Sensitive, dedicated Ed25519 seed |
+| `CONTROLPLANE_PLATFORM_ENABLED` | `1` |
+| `CONTROLPLANE_PLATFORM_SHARED_INFERENCE` | `0` |
+| `CONTROLPLANE_DEMO_FIXTURE` | `1` |
+| `UPSTREAM_PROVIDER` | `google_gemini` |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
+
+The dedicated public signing key is `p7d1lgXKmkxFMRQDoPK7NINZmEoEb97BTDRNcCrvyk4=` (Base64). SHA-256 over its 32 raw bytes is `7e0b5e178807633b50a2e7cf56cd11d16bf642aba959123189f2f40dc84f6e8a`. This pin belongs only to Phase 4C. It does not assert continuity with any earlier identity.
+
+Both Python services must complete the private startup preflight before accepting traffic. A future separately approved deployment must demonstrate the real client handshake, startup checks, and a matching hosted public key. Do not substitute a generic integration URL, disable certificate checks or remove the Git guard. See [QA evidence](QA_REPORT.md).
+
+## Earlier Phase 4C local review · 13 December 2026
+
+The accepted Phase 4B parent is PR #8, `feature/customer-console-ux` at `dfcc8d48668db35631bd54083e41f2fe1b56e0b0`. Its [pinned Preview](https://controlplane-28p5mgxr3-tle-error.vercel.app/console) and ControlPlane HQ remain unchanged. Earlier Phase 4B notes below are historical.
+
+The stacked branch `feature/governance-activation` has application tree `4a70b63756ca5d120de4a18875f044a117ae38f4` at commit `177fd679595085589df7c1a9dc4dfd38b4051e70`. Subsequent documentation includes the frozen benchmark replays. [Implementation, migration review and screenshots](GOVERNANCE_ACTIVATION.md) · [Local results and limitations](QA_REPORT.md).
+
+Workspace requests now use the existing hybrid engine, a mandatory local floor, explicit evaluation permissions, versioned owner evidence and a single release boundary. The default is Standard without evaluator permission. The initial implementation exercised migration 003 locally. The configuration checkpoint above supersedes that infrastructure status.
+
+**Stop for owner review.** Git deployment is disabled for this branch. Separate approval is needed for deployment and any provider traffic. Verify the exact revision, host isolation, grants, customer sign-in, owner-only controls, withdrawal, intervention receipts and review isolation with disposable tenants. Leave production, the Phase 4B workspace and Phase 5 untouched.
+
+---
+
 # Phase 4B · Customer console review · 13 December 2026
 
 The owner confirmed activation, sign-in and hosted acceptance of [Phase 4](https://controlplane-5913u585j-tle-error.vercel.app/console) on `feature/customer-console` at `3b6ce229df27a4a06199a18424106e4283ae8e35` (PR #7). The recovery notes below describe earlier checkpoints.

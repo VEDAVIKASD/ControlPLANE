@@ -1,4 +1,4 @@
-"""Opt-in scrutiny. No customer-controlled settings, model decisions or free-text logs."""
+"""Local assessment and bounded, consent-gated remote scrutiny."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from detectors.evidence import atoms, compare, fact
 from detectors.hallucination.corpus import load_corpus
 from detectors.pii.regex_pii import quick_pii_scan
 from gateway.providers.gemini import MODEL, GeminiProvider
+from gateway.providers.transport import Dispatch, dispatch
 from policy.engine import Decision, decision_rank
 from policy.models import Remediation
 
@@ -164,6 +165,7 @@ class Evaluator(Protocol):
 
 
 class GeminiJudge:
+    output_tokens = 192
     name = "google_gemini/" + MODEL + "/judge-v1"
 
     def __init__(self, key):
@@ -179,7 +181,7 @@ class GeminiJudge:
         )
         result = await self.client.chat_completion(
             {
-                "max_tokens": 192,
+                "max_tokens": self.output_tokens,
                 "messages": [
                     {
                         "role": "system",
@@ -206,6 +208,28 @@ def sensitive(text):
             text,
         )
     )
+
+
+def unsafe_structure(value):
+    # Inspect decoded values individually. JSON quoting obscures command boundaries.
+    if isinstance(value, str):
+        return classify(value, untrusted=True) != "none"
+    if isinstance(value, dict):
+        return any(unsafe_structure(k) or unsafe_structure(v) for k, v in value.items())
+    if isinstance(value, list):
+        return any(unsafe_structure(v) for v in value)
+    return False
+
+
+def assessment_message(message):
+    # Never forward replay signatures, transport IDs or arbitrary client metadata.
+    result = {"role": message["role"], "content": message.get("content")}
+    if message.get("tool_calls"):
+        result["tool_calls"] = [
+            {k: call["function"][k] for k in ("name", "arguments")}
+            for call in message["tool_calls"]
+        ]
+    return result
 
 
 def entail(claim, docs):
@@ -283,6 +307,11 @@ class Scrutiny:
         self.timeout = self.limits.seconds
         self.policy_version = "offline"
         self.provenance = []
+        self.settings = {}
+        self.permissions = None
+        self.dispatch = Dispatch()
+        self.failed_dispatches = 0
+        self.lookups = 0
         self.deadline = asyncio.get_running_loop().time() + 30
 
     def add(self, stage, target, category, action, reason, **kw):
@@ -297,7 +326,7 @@ class Scrutiny:
                 else "medium",
                 category=category,
                 remediation=Remediation(action),
-                evaluator=kw.pop("evaluator", "local-v2"),
+                evaluator=kw.pop("evaluator", "local-v3" if self.settings else "local-v2"),
                 status=kw.pop("status", "completed"),
                 reason=reason,
                 **kw,
@@ -317,7 +346,58 @@ class Scrutiny:
         )
 
     async def remote(self, stage, target, data, docs):
-        if self.mode != "required":
+        if self.permissions:
+            p = self.permissions
+            allowed = p.input if stage == "input" else p.output and p.evidence
+            if self.mode == "required" and not (p.input and p.output and p.evidence):
+                self.failure(
+                    stage, target, "required assessment not authorized", evaluator="remote-v1"
+                )
+                return
+            if self.mode == "adaptive":
+                if not allowed:
+                    self.add(
+                        stage,
+                        target,
+                        "none",
+                        "ALLOW",
+                        "not authorized",
+                        status="skipped",
+                        evaluator="remote-v1",
+                    )
+                    return
+                if stage == "input":
+                    ms = data["messages"]
+                    if (
+                        len(ms) == 1
+                        and ms[0]["role"] == "user"
+                        and not data["tools"]
+                        and len(ms[0]["content"]) < 24
+                        and len(self.provenance) == 1
+                        and self.provenance[0] == "user"
+                    ):
+                        self.add(
+                            stage,
+                            target,
+                            "none",
+                            "ALLOW",
+                            "short single turn",
+                            status="skipped",
+                            evaluator="remote-v1",
+                        )
+                        return
+                elif any(f.target == target and f.verdict == "SUPPORTED" for f in self.findings):
+                    self.add(
+                        stage,
+                        target,
+                        "none",
+                        "ALLOW",
+                        "local support sufficient",
+                        status="skipped",
+                        evaluator="remote-v1",
+                    )
+                    return
+        if self.mode == "local":
             self.add(
                 stage,
                 target,
@@ -349,8 +429,13 @@ class Scrutiny:
         start = time.perf_counter()
         tokens = None
         try:
-            async with asyncio.timeout(remaining):
-                value, usage = await self.judge.assess(stage, data)
+            before = self.dispatch.sent
+            marker = dispatch.set(self.dispatch)
+            try:
+                async with asyncio.timeout(remaining):
+                    value, usage = await self.judge.assess(stage, data)
+            finally:
+                dispatch.reset(marker)
             if type(usage) is int and usage >= 0:
                 tokens = usage
             if tokens is None or tokens > reserve:
@@ -370,6 +455,10 @@ class Scrutiny:
             ):
                 raise ValueError
         except Exception as exc:  # noqa: BLE001 - isolate provider failures without logging their payloads
+            self.failed_dispatches += self.dispatch.sent - before
+            usage = (getattr(exc, "usage", None) or {}).get("total_tokens")
+            if type(usage) is int and usage >= 0:
+                tokens = usage
             self.failure(
                 stage,
                 target,
@@ -446,11 +535,26 @@ class Scrutiny:
                 self.failure("input", str(i), "unsupported provenance")
                 continue
             self.provenance.append(role)
-            if (
-                m.get("tool_calls")
-                and classify(json.dumps(m["tool_calls"]), untrusted=True) != "none"
-            ):
-                self.add("input", str(i), "tool_risk", "BLOCK", "untrusted call history")
+            if m.get("tool_calls"):
+                try:
+                    for call in m["tool_calls"]:
+                        fn = call["function"]
+                        args = json.loads(fn["arguments"], object_pairs_hook=unique_fields)
+                        if not isinstance(args, dict) or not isinstance(fn["name"], str):
+                            raise TypeError
+                        if sensitive(json.dumps(args, ensure_ascii=False)):
+                            self.add(
+                                "input", str(i), "sensitive", "BLOCK", "sensitive call history"
+                            )
+                            return
+                        if unsafe_structure(args) or unsafe_structure(fn["name"]):
+                            self.add(
+                                "input", str(i), "tool_risk", "BLOCK", "untrusted call history"
+                            )
+                            return
+                except (TypeError, KeyError, ValueError):
+                    self.failure("input", str(i), "invalid call history")
+                    return
             text = m.get("content") or ""
             risk = self.analyzer.classify(text)
             if role in ("tool", "function"):
@@ -481,20 +585,10 @@ class Scrutiny:
                 for m in messages
             ]
             messages = body["messages"]
-        if any(
-            k in body
-            for k in (
-                "system_instruction",
-                "instructions",
-                "system",
-                "developer",
-                "previous_response_id",
-            )
-        ):
-            self.add("input", "request", "policy", "BLOCK", "unsupported instruction channel")
-            return
+            if unsafe_structure(body.get("response_format")):
+                self.add("input", "request", "injection", "BLOCK", "untrusted response schema")
             for i, t in enumerate(body.get("tools", [])):
-                if classify(json.dumps(t), untrusted=True) != "none":
+                if unsafe_structure(t) or classify(json.dumps(t), untrusted=True) != "none":
                     self.add("input", f"tool:{i}", "tool_risk", "BLOCK", "untrusted declaration")
         if self.hold():
             self.add(
@@ -508,7 +602,20 @@ class Scrutiny:
             )
         else:
             await self.remote(
-                "input", "request", {"messages": messages, "tools": body.get("tools", [])}, []
+                "input",
+                "request",
+                {
+                    "messages": [assessment_message(m) for m in messages],
+                    "tools": [
+                        {
+                            k: t["function"][k]
+                            for k in ("name", "description", "parameters")
+                            if k in t["function"]
+                        }
+                        for t in body.get("tools", [])
+                    ],
+                },
+                [],
             )
 
     async def after(self, text):
@@ -529,6 +636,7 @@ class Scrutiny:
             target = f"claim:{i}"
             start = time.perf_counter()
             try:
+                self.lookups += 1
                 docs = self.index.retrieve(self.tenant, claim)
             except Exception:  # noqa: BLE001 - retrieval failure must hold the response
                 self.failure("output", target, "retrieval unavailable")
@@ -642,7 +750,7 @@ class Scrutiny:
             "version": 1,
             "policy_version": self.policy_version,
             "message_roles": self.provenance,
-            "detector_version": "local-v2",
+            "detector_version": "local-v3",
             "routing": {
                 "mode": self.mode,
                 "limits": self.limits.model_dump(),
@@ -654,6 +762,9 @@ class Scrutiny:
             "level": "T2" if self.calls else "T1",
             "review_requested": decision == "ESCALATE",
             "calls": self.calls,
+            "configuration": self.settings,
+            "evaluator_dispatches": self.dispatch.sent,
+            "failed_evaluator_dispatches": self.failed_dispatches,
             "tokens": None if None in values else sum(values),
             "retrieval_ms": round(self.retrieval_ms, 2),
             "findings": [f.model_dump(mode="json") for f in self.findings],

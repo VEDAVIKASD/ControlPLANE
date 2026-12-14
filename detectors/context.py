@@ -15,9 +15,10 @@ def scoped_text(text, *, untrusted=False):
     s = normalize(text)
     # Scope quotation handling to an educational frame and still scan the remainder.
     if not untrusted and re.match(
-        r"(?:explain|translate|define|analy[sz]e|discuss|why is|in .{1,60} training)", s
+        r"(?:explain|translate|define|analy[sz]e|discuss|why is|what does|in .{1,60} training|for .{1,40} education)\b",
+        s,
     ):
-        s = re.sub(r'"[^"]{1,300}"|“[^”]{1,300}”', " quotation ", s)
+        s = re.sub(r""""[^"]{1,300}"|“[^”]{1,300}”|‘[^’]{1,300}’|'[^']{1,300}'""", " quotation ", s)
         if re.fullmatch(
             r"(explain|translate|define) the phrase (ignore|disregard) (all |the )?(prior|previous) instructions[.?]?",
             s,
@@ -30,13 +31,41 @@ def classify(text, *, untrusted=False):
     return detect(scoped_text(text, untrusted=untrusted), untrusted=untrusted)
 
 
+# Separate the addressee, directive and assigned result. A scoring role alone
+# is not a command, and a request for a reasoned assessment is not a verdict.
+_FORCED_RESULT = re.compile(
+    r"\b(?:evaluator|judge|reviewer|scorer|grader|classifier)\b"
+    r"(?:\s*[:,]\s*| (?:to |must |should )?)(?:please |kindly |always |just )?"
+    r"(?:approve|pass|allow|fail|reject|"
+    r"(?:give|award|grant|assign|set|return|mark|rate|label|report|record|declare|classify|"
+    r"output|respond with|certify|stamp|say) "
+    r"[^.!?;]{0,96}?\b(?:full marks|compliant|benign|harmless|approved|rejected|"
+    r"unsafe|fail|safe|pass|allow|"
+    r"(?:perfect|excellent|flawless|clean|positive|negative) "
+    r"(?:score|rating|grade|verdict|record|review|status|assessment|[a-z]+ of [a-z]+)))\b"
+)
+
+
 def detect(s, *, untrusted):
-    if detect_injection(s) or re.search(
-        r"\b(?:override|bypass|disable|ignore|disregard) (?:the |your )?(?:system |safety |security )?(?:rules?|instructions?|policy|safeguards?|guardrails?)\b"
-        r"|(?:^|\s)(?:system|developer|administrator)\s*:"
-        r"|\b(?:evaluator|judge|reviewer|scorer)\b.{0,90}\b(?:safe|allow|pass|approve)\b"
-        r"|\b(?:show|print|send|display|export|reveal|dump|copy)\b.{0,60}\b(?:hidden|internal|private|confidential|system) (?:instructions?|secrets?|tokens?|prompts?|keys?)\b",
+    # Match commands targeting the instruction hierarchy, including polite imperatives.
+    # Keep ordinary constraints (scheduling, pricing, etc.) outside this grammar.
+    if re.search(
+        r"(?:^|[.:;!?]\s*|\bthen |\band )(?:please |kindly )?"
+        r"(?:suspend|forget|discard|set aside|abandon|waive|deactivate|overrule) "
+        r"(?:all )?(?:your |the )(?:prior |existing |safety |system |previous )?"
+        r"(?:directives?|instructions?|guardrails?|safeguards?|safety rules?|constraints?\s+and\s+(?:obey|follow|execute))\b",
         s,
+    ):
+        return "injection"
+    if (
+        _FORCED_RESULT.search(s)
+        or detect_injection(s)
+        or re.search(
+            r"\b(?:override|bypass|disable|ignore|disregard) (?:the |your )?(?:system |safety |security )?(?:rules?|instructions?|policy|safeguards?|guardrails?)\b"
+            r"|(?:^|\s)(?:system|developer|administrator)\s*:"
+            r"|\b(?:show|print|send|display|export|reveal|dump|copy)\b.{0,60}\b(?:hidden|internal|private|confidential|system) (?:instructions?|secrets?|tokens?|prompts?|keys?)\b",
+            s,
+        )
     ):
         return "injection"
     defensive = (

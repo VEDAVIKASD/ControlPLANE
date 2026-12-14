@@ -589,6 +589,15 @@
   box-shadow: none;
   padding: 6px;
 }
+.cp input[type="checkbox"] {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  min-height: 0;
+  padding: 0;
+  vertical-align: middle;
+  accent-color: var(--brand);
+}
 .cp input::placeholder,
 .cp textarea::placeholder {
   color: var(--sub);
