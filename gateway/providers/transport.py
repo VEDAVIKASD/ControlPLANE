@@ -12,6 +12,7 @@ from gateway.providers.base import ProviderError
 class Dispatch:
     sent: int = 0
     responses: int = 0
+    max_output_tokens: int | None = None
 
 
 # Context is copied into the cancellable provider task. Counters stay request-local.
@@ -25,6 +26,11 @@ async def post_completion(url, headers, payload, read_timeout):
             counter = dispatch.get()
             if counter:
                 counter.sent += 1
+                # Record only the normalized outbound ceiling, never the provider envelope.
+                config = payload.get("generation_config")
+                limit = config.get("max_output_tokens") if isinstance(config, dict) else None
+                if type(limit) is int and 1 <= limit <= 65536:
+                    counter.max_output_tokens = limit
             response = await client.post(url, headers=headers, json=payload)
         if counter:
             counter.responses += 1

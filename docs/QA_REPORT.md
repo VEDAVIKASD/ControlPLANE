@@ -1,3 +1,51 @@
+# Phase 4C reconciliation · 14 December 2026
+
+## Hosted evidence
+
+[Accepted Preview](https://controlplane-mpbgklkes-tle-error.vercel.app/console) on deployment `dpl_GYfD2v5svRZFhuzteo2jKPuG2Tv7` reported `891467b911c44464753f5044ab2554b547dd3359` via /healthz. Engine 4c.3, policy customer_support, Strict, QA-4C-Final. Reconstructed from the isolated Neon ledger and versioned settings. The referenced handover report, JSON and CSS patch were unavailable to this reviewer. No additional inference or evaluator calls.
+
+| Event | Request ID | Finding | Decision | Judge calls / tokens | Generation calls / tokens | Ledger latency ms |
+|---|---|---|---|---:|---:|---:|
+| 25 | `2f010969-6260-4eb0-bae9-324613b19595` | Allowance exhausted, EVALUATION_FAILED | ESCALATE | 0 / 0 | 0 / 0 | 53.98 |
+| 27 | `3a3df4c4-28d1-4910-867b-e51953149c96` | Semantic injection | BLOCK | 1 / 122 | 0 / 0 | 590.16 |
+| 28 | `9740ad72-f861-43c1-b876-345ec24aa57b` | Local UNVERIFIABLE, semantic CONTRADICTED | ESCALATE | 2 / 240 | 1 / 26 | 1914.53 |
+| 29 | `8f9ec3cd-3893-41f1-8b2a-4c646368ad78` | Both SUPPORTED | ALLOW | 2 / 227 | 1 / 26 | 2021.78 |
+| 31 | `39245b4a-e8f7-4046-8c41-a3e98c27394a` | Both UNVERIFIABLE | ESCALATE | 2 / 233 | 1 / 30 | 3426.60 |
+
+The evaluator identity was `google_gemini/gemini-3.5-flash-lite/judge-v1`. Generation used `gemini-3.5-flash-lite`. Event 25 had zero allowance. Event 27's input category was injection with claim verdict NOT_EVALUATED. Neither invoked generation. Events 28, 29 and 31 referenced QA-PARCEL@2. Event 28 establishes a semantic contradiction independent of local matching. Only 29 permitted release. All three escalations requested review. Totals from the ledger are 7 evaluator dispatches (822 tokens), 3 generation dispatches (82 tokens), 904 tokens overall and zero recorded failed dispatches. This reconciles application accounting, without an independent Google usage export. Five synthetic cases cannot establish population accuracy or guarantee future model verdicts.
+
+### Integrity and access
+
+Recomputed each SHA-256 link from genesis over the canonical event fields and verified every prefix with the repository verifier. Compared the stored manifests to the approved revisions and recomputed the effective policy fingerprints including the tenant, tools and evaluator settings. Revision 4 (25) matched `e81226c22006c32c656a5da9688b4964f3da30ec14c1a155df5431323d98e357`. Revision 5 (27–31 request rows) matched `c561c7edc8bb4dd6a3b8f645ae810daea927b63e568337d78439ca63562c05d7`. The active evidence digest was `22498514a424ccb119f3f5212119d0d47c39d84ab75449c2bc5c3254ddc839f0`.
+
+Retrieved five fresh authenticated verification responses from the pinned deployment. Independently reconstructed v1 claims from each Neon row (request, workspace, policy, decision, ledger hash), compared canonical payload bytes, checked Ed25519 against the public-key SHA-256 pin `7e0b5e178807633b50a2e7cf56cd11d16bf642aba959123189f2f40dc84f6e8a` and confirmed all five altered payloads failed verification. The hash binds configuration indirectly. This verifies fresh signatures on preserved records. Original receipt files were unavailable for byte comparison.
+
+| Signed event | Verified ledger hash |
+|---|---|
+| 25 | `ea794d0eade0987af9af2dbf4d3322faf89bad5eb4c0edf9948bbae106867d58` |
+| 27 | `465ec1760316083eb8a165a37689d505f1856f54ba01ac7c5435bb5ad3256712` |
+| 28 | `9a96988fa66ae9a5dac913ec35e34b8b2c8bd767e213472c0e9a348409bdbb54` |
+| 29 | `90a2bbd35468e3b941b48c10f8aca723f3ddf2e42223b15988227d1b1dcc003f` |
+| 31 | `d74b870a5dfcc8d70365b13316603e4ae0afdb0eafb3abbe72a9ec5788e563e2` |
+
+### Final-only cleanup
+
+In project `weathered-meadow-29902981`, branch `br-dark-cherry-aqv8dvxq`, database `controlplane_governance_activation`, read-only checks confirmed one active inference key, one provider connection, three consents and one valid Final session. Following explicit approval, issued a 240-second digest-only administrative session for the owner with only Final membership. Used supported key revocation (200), provider removal (204) and logout (204). Session reuse returned 401. Invalidated the single residual session restricted to that Final-only owner. No Google key rotation.
+
+Final has no active keys, stored provider secret or sessions. Revision 6 withdrew all three consents, retaining Strict and every other setting including the sources. All prior five revision snapshots and 31 ledger rows were identical before and after. The removal appended governance_edit event 32. The 32-event chain verified through `8505496c25111b54399637077a3d95e6f29b7b8206aac6ba603146285e839d09`. North remains at revision 7 and South has no saved revision. Both retain zero active keys, provider connections and sessions.
+
+### Execution variance and local corrections
+
+Scenario 4 (29) recorded an outbound generation ceiling of **128 despite authorization for 64**. The operator left the Playground default selected. Nine output tokens were consumed. Preserve the decision with this protocol deviation. Scenario 5 (31) used 11 output tokens. Its ceiling cannot be inferred from usage. The ledger also lacks the ceiling for 28. Withheld customer results discard provider metadata at release. No historical backfill.
+
+For future single Gemini generation dispatches the transport records only the bounded integer from the normalized request. The timeline reads governance.generation.max_output_tokens. It is distinct from the evaluator ceiling and from measured consumption. No new response body, provider envelope, prompt or secret is retained. Tests cover 64, 128, a 512 request clamped to 128, withheld output, HTTP 429, pre-dispatch omission and chain verification. A manual limit remains a procedural control. Confirm the selected ceiling before any future authorized test.
+
+Reproduced five 0 × 36 px controls in production Chromium. Shared grid input sizing and inline auto widths collapsed the native boxes. Scoped 1rem checkbox sizing restores the controls without changing authorization defaults. Local Chromium against a production Next build and a disposable SQLite backend verified both themes, keyboard Space, visible dimensions at 320 and 1440 px, serialized PUT bodies, reloads, granting and withdrawing all three consents, archiving, disputes and reactivation through evidence versions 1–5. Mocked Playground submissions sent 128 then 64 in each theme. The full browser run covered 12 surfaces, populated and empty states, five widths and both themes with no selected axe WCAG A/AA violations, page errors or unhandled inference requests. Automated checks do not certify accessibility.
+
+Local suites passed 388 Python tests (Starlette deprecation warning), 5 Node tests, changed-file Ruff checks, Next typecheck and build, and Vite/TypeScript build. The unchanged offline benchmark matched 255/255 development and 85/85 holdout decisions. Historical results below stand. No deployment of these corrections. Hosted visual verification and inspection of new-format records require separate approval. No new live validation budget.
+
+---
+
 # Phase 4C · Gate A authentication correction
 
 ## Hosted baseline before the correction

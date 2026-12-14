@@ -98,6 +98,7 @@ export function Timeline({
           rows={[
             ["Adapter invocations", report.generation?.adapter_invocations],
             ["Generation dispatches", report.generation?.dispatches],
+            ["Generation token ceiling", report.generation?.max_output_tokens],
             ["Generation failures", report.generation?.failed_dispatches],
             ["Deterministic processing", ms(report.deterministic_ms)],
             ["Evaluator attempts", report.calls],

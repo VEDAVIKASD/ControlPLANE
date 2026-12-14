@@ -118,7 +118,6 @@ export function Controls({ refresh }: { refresh: () => void }) {
                   <input
                     type="checkbox"
                     name={k}
-                    style={{ width: "auto" }}
                     defaultChecked={c.permissions[k]}
                   />{" "}
                   {grants[k]}
@@ -253,7 +252,6 @@ export function Controls({ refresh }: { refresh: () => void }) {
             <span>
               <input
                 type="checkbox"
-                style={{ width: "auto" }}
                 name="current"
                 defaultChecked={p?.current ?? true}
               />{" "}
@@ -264,7 +262,6 @@ export function Controls({ refresh }: { refresh: () => void }) {
             <span>
               <input
                 type="checkbox"
-                style={{ width: "auto" }}
                 name="conflict"
                 defaultChecked={p?.conflict}
               />{" "}

@@ -780,6 +780,12 @@ async def _complete(request: Request, request_id: str):
             "responses": generation.responses,
             "failed_dispatches": generation.sent if error else 0,
         }
+        if (
+            isinstance(provider, GeminiProvider)
+            and generation.sent == 1
+            and generation.max_output_tokens is not None
+        ):
+            report["generation"]["max_output_tokens"] = generation.max_output_tokens
         request_action["governance"] = report
     reported = [call.get("usage") if isinstance(call, dict) else None for call in calls]
     if error and error.usage:

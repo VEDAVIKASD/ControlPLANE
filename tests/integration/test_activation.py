@@ -52,6 +52,8 @@ def lab(tmp_path, monkeypatch):
                     "uncertain": False,
                 }
             )
+        if kind == "generation":
+            lab.ceiling = body["generation_config"]["max_output_tokens"]
         lab.calls.append(kind)
         if lab.status != 200:
             return httpx.Response(lab.status, json={"error": {"message": "private-debug-sentinel"}})
@@ -137,6 +139,7 @@ def test_local_floor(lab, turns):
     action = lab.event(cp)["request"]["action"]
     assert action["adapter_invocations"] == action["http_dispatches"] == 0
     assert action["governance"]["tokens"] == 0
+    assert "max_output_tokens" not in action["governance"]["generation"]
     assert len(cp["governance"]["stages"]) == 10
     assert lab.event(cp, "/verification")["signed_receipt"]["algorithm"] == "Ed25519"
 
@@ -179,6 +182,34 @@ def test_versioned_consent(lab):
     assert lab.calls == ["generation"]
 
 
+@pytest.mark.parametrize(("requested", "expected"), [(64, 64), (128, 128), (512, 128)])
+def test_withheld_generation_ceiling(lab, monkeypatch, requested, expected):
+    monkeypatch.setenv("GEMINI_MAX_OUTPUT_TOKENS", "128")
+    lab.put(passage={"source": "hours", "text": FACT}).raise_for_status()
+    lab.answer = "North collection office opens at 9 am."
+    result = lab.chat(max_tokens=requested)
+    cp = result.json()["controlplane"]
+    assert cp["decision"] == "ESCALATE" and lab.calls == ["generation"]
+    assert lab.ceiling == expected
+    event = lab.event(cp)
+    generation = event["request"]["action"]["governance"]["generation"]
+    assert (
+        generation
+        == cp["governance"]["generation"]
+        == {
+            "adapter_invocations": 1,
+            "dispatches": 1,
+            "responses": 1,
+            "failed_dispatches": 0,
+            "max_output_tokens": expected,
+        }
+    )
+    for value in (result.text, json.dumps(event)):
+        assert lab.answer not in value and "fixture-workspace-key" not in value
+        assert "generation_config" not in value
+    assert lab.event(cp, "/verification")["chain"] == "verified"
+
+
 def test_no_partial_release(lab):
     lab.put(passage={"source": "hours", "text": FACT}).raise_for_status()
     lab.answer = FACT + " North collection office opens at 9 am."
@@ -218,6 +249,7 @@ def test_remote_failure(lab):
     cp = r.json()["controlplane"]
     assert cp["request_id"] == r.headers["X-Request-ID"] and cp["decision"] == "ERROR"
     action = lab.event(cp)["request"]["action"]
+    assert action["governance"]["generation"]["max_output_tokens"] == lab.ceiling
     assert action["failed_dispatches"] == 1 and action["usage"]["total_tokens"] is None
     lab.put(
         controls={"mode": "strict", "permissions": FULL, "limits": {"failure": "BLOCK"}}

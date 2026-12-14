@@ -169,6 +169,62 @@ with TemporaryDirectory() as tmp, sync_playwright() as browser:
                 print(path, theme, violations, flush=True)
                 assert not violations, (path, theme, violations)
 
+        def check_controls():
+            go("/console/policies")
+            revision = 2
+            version = 1
+            names = ["input", "output", "evidence", "current", "conflict"]
+            boxes = [p.locator(f'input[name="{name}"]') for name in names]
+            source = p.get_by_role("combobox", name="Evidence version")
+
+            def persisted(states):
+                p.get_by_text(f"Owner controls · Revision {revision}", exact=True).wait_for()
+                source.select_option("returns-v1")
+                assert f" · v{version} · " in source.locator("option:checked").inner_text()
+                assert [box.is_checked() for box in boxes] == states
+
+            def save_change(button, previous):
+                with p.expect_response(
+                    lambda r: r.url.endswith("/governance") and r.request.method == "PUT"
+                ) as response:
+                    btn(button).click()
+                    btn("Confirm").click()
+                assert response.value.ok
+                body = response.value.request.post_data_json
+                assert body["revision"] == previous
+                p.get_by_text(f"Owner controls · Revision {previous + 1}", exact=True).wait_for()
+                p.reload()
+                return body
+
+            for theme in ("light", "dark"):
+                persisted([False, False, False, True, False])
+                if bool(p.locator(".cp.dark").count()) != (theme == "dark"):
+                    btn("Toggle theme").click()
+                for width in (320, 1440):
+                    p.set_viewport_size({"width": width, "height": 950})
+                    for box in boxes:
+                        rect = box.bounding_box()
+                        assert box.is_visible() and min(rect["width"], rect["height"]) >= 16
+                for enabled in (True, False):
+                    for box in boxes[:3]:
+                        box.focus()
+                        p.keyboard.press("Space")
+                        assert box.is_checked() == enabled
+                    body = save_change("Save governance", revision)
+                    assert body["controls"]["permissions"] == dict.fromkeys(names[:3], enabled)
+                    revision += 1
+                    persisted([enabled] * 3 + [enabled, not enabled])
+                    for box in boxes[3:]:
+                        box.focus()
+                        p.keyboard.press("Space")
+                    passage = save_change("Approve evidence version", revision)["passage"]
+                    assert passage["current"] is not enabled and passage["conflict"] is enabled
+                    revision += 1
+                    version += 1
+                    persisted([enabled] * 3 + [not enabled, enabled])
+                    shot(f"controls-{theme}-{revision}")
+                print(theme, "keyboard, consent withdrawal and evidence saved", flush=True)
+
         for path in paths:
             inspect(path)
             if path == "/events":
@@ -218,6 +274,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as browser:
                 p.get_by_label("Workspace Gemini key").fill("AQ." + "a" * 40)
                 btn("Save credential").click()
                 btn("Remove credential").wait_for()
+                check_controls()
             if path == "/reviews":
                 p.locator("button.menu-line").first.click()
                 btn("Agree").click()
@@ -228,13 +285,27 @@ with TemporaryDirectory() as tmp, sync_playwright() as browser:
                 p.get_by_text("Synthetic example", exact=False).wait_for()
                 assert not blocked
                 btn("Live request").click()
-                p.route(
-                    "**/v1/chat/completions",
-                    lambda r: r.fulfill(status=503, json={"detail": "fixture"}),
-                )
-                p.get_by_label("Scoped inference key").fill("local-placeholder")
-                btn("Submit live request").click()
-                p.get_by_role("alert").get_by_text("Request failed", exact=False).wait_for()
+                limits = []
+
+                def mock_chat(route, *, limits=limits):
+                    limits.append(route.request.post_data_json["max_tokens"])
+                    route.fulfill(status=503, json={"detail": "fixture"})
+
+                p.route("**/v1/chat/completions", mock_chat)
+                for dark in (False, True):
+                    if bool(p.locator(".cp.dark").count()) != dark:
+                        btn("Toggle theme").click()
+                    btn("Offline examples").click()
+                    btn("Live request").click()
+                    for limit in (128, 64):
+                        if limit == 64:
+                            p.get_by_text("Advanced settings").click()
+                            p.get_by_label("Max output tokens").fill("64")
+                        p.get_by_label("Scoped inference key").fill("local-placeholder")
+                        btn("Submit live request").click()
+                        p.get_by_role("alert").get_by_text("Request failed", exact=False).wait_for()
+                        assert limits[-1] == limit
+                assert limits == [128, 64, 128, 64]
                 p.unroute("**/v1/chat/completions")
                 # Route the real browser request to a local gateway and prohibit provider I/O.
                 client.cookies.update(fixture_session)

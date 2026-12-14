@@ -1,3 +1,13 @@
+# Phase 4C · Ready for closure review · 14 December 2026
+
+[Draft PR #9](https://github.com/VEDAVIKASD/ControlPLANE/pull/9) continues on `feature/governance-activation`. The [accepted Preview](https://controlplane-mpbgklkes-tle-error.vercel.app/console) remains at `891467b911c44464753f5044ab2554b547dd3359`, engine 4c.3. This checkpoint supersedes earlier pending Gate B notes. See the [reconciliation](QA_REPORT.md#phase-4c-reconciliation--14-december-2026).
+
+All five controlled decisions reconciled, including independent semantic CONTRADICTED at event 28. Five fresh Ed25519 receipts and five policy fingerprints verified. The 10 historic dispatches consumed 904 tokens. No further calls are authorized. Event 29 exceeded its authorized ceiling setting (128 vs 64, nine output tokens used). Event 31's ceiling remains unknown. Final-only cleanup is complete through revision 6. Its consent reset appended event 32, preserving the original 31. North and South remain isolated.
+
+The branch fixes collapsed consent and evidence checkboxes and records the normalized Gemini generation ceiling for future single dispatches, even when withheld. Both changes passed offline regression. The accepted deployment still runs the prior UI and metadata behavior. Keep automatic deployment disabled, PR #9 draft and Phase 5 paused pending owner review. No production approval.
+
+---
+
 # Phase 4C · Gate A authentication correction · 13 December 2026
 
 [Draft PR #9](https://github.com/VEDAVIKASD/ControlPLANE/pull/9) continues on `feature/governance-activation`. The [4c.3 candidate](https://controlplane-qmijoqo7c-tle-error.vercel.app/console) is deployment `dpl_A11XdXnBQiNZ7bJF8CASou9d8Cof` at `b3e0da842dab2634ebf5693f1d1be95fab21de0e`. Its Gate A startup checks passed. Both this candidate and the earlier 4c.1 Preview returned 503 for a bare anonymous audit request. The shared service authentication helper checked registry availability before checking for a credential.

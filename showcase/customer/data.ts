@@ -31,6 +31,7 @@ export type Assessment = Report & {
     dispatches: number;
     responses: number;
     failed_dispatches: number;
+    max_output_tokens?: number;
   };
   evaluator_dispatches?: number;
   failed_evaluator_dispatches?: number;
