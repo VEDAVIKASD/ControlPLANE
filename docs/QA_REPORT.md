@@ -1,3 +1,23 @@
+# Phase 5C · Local monitoring validation
+
+14 December 2026. [Contract, migration and limits](OPERATIONS_MONITORING.md). All measurements below come from local tests. No hosted traffic or provider calls.
+
+| Check | Observed result |
+|---|---|
+| Regression | Final clean run with disposable TLS PostgreSQL passed 414 Python tests, zero skips, including all 410 baseline tests. Five Node tests passed. Existing pytest-asyncio configuration and Starlette test-client deprecation notices remain. Changed Python files passed Ruff. |
+| Measurement | The two-workspace fixture included 100 requests in one scope and one incomplete legacy request in the other. P50/P95/P99 measured 50/95/99 ms on the ordered fixture. Five interventions, 100 generation and 200 evaluator attempts, 400 generation and 500 evaluation tokens. Aggregation over the incomplete row returned unknown usage. A separate test excluded an eight-day-old event and counted a throttle, failed assessment, unavailable signing stage and failed evidence retrieval. |
+| Isolation | Unauthenticated requests rejected. Viewer could read platform counts and could not access workspace detail or mutate incidents. Mixed owner/workspace returned 409. Another tenant's review could not close an escalation. Sentinel policy, credential, diagnostics, request ID and content stayed out of monitoring responses. Restricted PostgreSQL grants checked. |
+| Incident management | Concurrent acknowledgments returned 200 and 409. Confirmed resolution preserved three attributed transitions and the staff chain verified. Repeated breaches deduplicated, a clear scan rearmed detection, and loss of the private service prevented scans while retaining incident history. |
+| Integrity | Independent verifier rehashed a synthetic event and matched its Ed25519 receipt. A damaged signature matched zero and triggered an incident. A separate broken chain fixture raised the ledger alert. No hosted ledger or signing key used. |
+| Browser | Staff TypeScript/Vite and customer Next production builds passed. Chromium exercised staff MFA, overview, incident opening, acknowledgment, resolution, workspace detail, lifecycle and account flows. Width checks at 320, 390, 768, 1024 and 1440 px and light/dark axe checks passed. Customer browser suite passed including receipts, consent, evidence, viewer restrictions, account switching, failure and session loss. |
+| Packaging | Staging test passed for the isolated 15-file staff artifact. Branch deployment disabled. No dependency or hosted infrastructure changes. |
+
+Initial iterations exposed UUID parsing on incident transitions and a fixture leaking a disposable customer signing variable into the staff process. The fixes preserve staff startup isolation. A run spanning a wire contract change failed two monitoring cases. The full result above is from a fresh process using matching code on both sides.
+
+No live uptime, general accuracy or production-scale claims. The verifier requires a customer-side operator or job and captured samples. Automatic alerts, hosted service routing, load testing and external checkpoint retention remain unverified. FE-HOTSPOTS stays separate on the rehearsal branch. Only patch applicability was checked here.
+
+---
+
 # Phase 5B · Local lifecycle validation
 
 14 December 2026 · Stacked on the accepted Phase 5A commit. Hosted acceptance remains deferred. See [reproduction and security boundaries](CUSTOMER_LIFECYCLE.md).

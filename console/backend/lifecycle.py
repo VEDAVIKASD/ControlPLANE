@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import load_only
 
 from console.backend.platform import dummy_password_hash
-from console.lifecycle_contract import PATH, Directory, Envelope, Page, Result, permitted
+from console.lifecycle_contract import PATH, Directory, Envelope, Monitor, Page, Result, permitted
 from gateway.platform_access import digest
 from ledger.audit import AuditLedger, AuditRecord
 from ledger.platform_models import (
@@ -48,7 +48,18 @@ async def directory(db, query):
         from sqlalchemy import func
 
         owners = select(Organization.owner_id).where(
-            func.lower(Organization.name).contains(value, autoescape=True)
+            or_(
+                func.lower(Organization.name).contains(value, autoescape=True),
+                Organization.id.in_(
+                    select(Workspace.organization_id).where(
+                        or_(
+                            func.lower(Workspace.name).contains(value, autoescape=True),
+                            Workspace.id == value,
+                        )
+                    )
+                ),
+                Organization.id == value,
+            )
         )
         stmt = stmt.where(
             or_(Account.email.contains(value, autoescape=True), Account.id.in_(owners))
@@ -307,7 +318,14 @@ def private_app(sessions, public_key):
                 await db.execute(text("SET LOCAL statement_timeout = '3s'"))
                 if int(time.time()) - envelope.issued >= 30:
                     return reject(403)
-                if isinstance(envelope.command, Directory):
+                if isinstance(envelope.command, Monitor):
+                    from console.backend.monitoring import snapshot
+
+                    await db.execute(
+                        text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                    )
+                    result = await snapshot(db, envelope.command)
+                elif isinstance(envelope.command, Directory):
                     result = await directory(db, envelope.command)
                 else:
                     result = await apply(db, envelope)

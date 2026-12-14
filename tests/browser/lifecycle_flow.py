@@ -78,6 +78,8 @@ def exercise(browser, staff, button, check, service):
     staff.get_by_label("Workspace name").fill("Third")
     confirm("add workspace", "active")
     row("active").click()
+    staff.get_by_label("Workspace monitoring").select_option(index=1)
+    staff.get_by_role("heading", name="Workspace operations").wait_for()
     check(email)
     button("Suspend access").click()
     confirm("suspend access", "suspended")

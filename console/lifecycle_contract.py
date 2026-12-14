@@ -37,6 +37,10 @@ REASONS = {
 
 
 def permitted(role, action):
+    if action in {"overview", "workspace_metrics"}:
+        return role in {"support", "security_admin", "provisioning_admin"} or (
+            role == "viewer" and action == "overview"
+        )
     return (
         role == "security_admin"
         or (
@@ -104,13 +108,26 @@ class Change(Wire):
         return self
 
 
+class Monitor(Wire):
+    action: Literal["overview", "workspace_metrics"]
+    workspace: UUID | None = None
+    account: UUID | None = None
+
+    @model_validator(mode="after")
+    def check_pair(self):
+        detail = self.action == "workspace_metrics"
+        if (self.workspace is not None) != detail or (self.account is not None) != detail:
+            raise ValueError("Both scope identifiers required for detail")
+        return self
+
+
 class Envelope(Wire):
     audience: Literal["cp.customer.lifecycle.v1"]
     actor: UUID
-    role: Literal["security_admin", "provisioning_admin", "support"]
+    role: Literal["viewer", "security_admin", "provisioning_admin", "support"]
     issued: int
     nonce: UUID
-    command: Change | Directory
+    command: Change | Directory | Monitor
 
 
 class Space(Wire):
@@ -139,3 +156,75 @@ class Result(Wire):
     account: UUID
     revision: int
     workspace: UUID
+
+
+class Timing(Wire):
+    samples: int
+    p50: float | None
+    p95: float | None
+    p99: float | None
+
+
+class Day(Wire):
+    day: str = Field(pattern=r"^\d{4}-\d\d-\d\d$")
+    requests: int
+    interventions: int
+
+
+class Transition(Wire):
+    action: Action
+    recorded: int
+
+
+class Integrity(Wire):
+    checked: int
+    events: int
+    valid_chain: bool
+    samples: int
+    matched: int
+
+
+class Snapshot(Wire):
+    integrity: Integrity | None
+    as_of: int
+    workspace: UUID | None
+    account: UUID | None
+    organizations: int
+    workspaces: int
+    active: int
+    suspended: int
+    offboarded: int
+    onboarding: int
+    connected: int
+    active_keys: int
+    revoked_keys: int
+    requests: int
+    allowed: int
+    modified: int
+    blocked: int
+    escalated: int
+    errors: int
+    unknown: int
+    pending: int
+    last_request: int | None
+    generation: int | None
+    generation_failed: int | None
+    generation_tokens: int | None
+    evaluations: int | None
+    eval_failed: int | None
+    evaluator_tokens: int | None
+    assessment_failed: int
+    enforcement_failed: int
+    assessed: int
+    instrumented: int
+    timeouts: int
+    limited: int
+    provider_errors: int
+    signing: int
+    unsigned: int
+    linked: bool | None
+    handler: Timing
+    provider: Timing
+    governance: Timing
+    trend: list[Day] = Field(max_length=7)
+    history: list[Transition] = Field(max_length=10)

@@ -18,16 +18,16 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from starlette.routing import Match
 
 from console.lifecycle_contract import Change as CustomerChange
-from console.lifecycle_contract import Directory, permitted
+from console.lifecycle_contract import Directory, Monitor, permitted
 
 from . import core as c
-from . import lifecycle
+from . import incidents, lifecycle
 
 COOKIE = "__Host-cp_ops"
 PASSWORD = PasswordHasher()
 PUBLIC = {"login", "begin", "finish"}
-MEMBER = {"customers", "customer_change", "me", "logout", "end_session"}
-SECURITY = {"directory", "invite", "change", "history"}
+MEMBER = {"monitor", "incident_list", "customers", "customer_change", "me", "logout", "end_session"}
+SECURITY = {"incident_change", "incident_scan", "directory", "invite", "change", "history"}
 
 
 @lru_cache(maxsize=1)
@@ -62,6 +62,41 @@ async def boundary(request: Request):
     forbidden = False
     db = await c.connect()
     try:
+        if name in {"monitor", "incident_scan"}:
+            async with c.transaction(db):
+                actor = await active_staff(db, request)
+                try:
+                    if name == "incident_scan":
+                        request.state.approval = incidents.Approval.model_validate_json(
+                            await request.body()
+                        )
+                        cmd = Monitor(action="overview")
+                    else:
+                        cmd = Monitor.model_validate_json(await request.body())
+                except ValueError:
+                    raise HTTPException(422, "Invalid monitoring scope.") from None
+                forbidden = not permitted(actor["role"], cmd.action) or (
+                    name == "incident_scan" and actor["role"] != c.ADMIN
+                )
+                await c.audit(
+                    db,
+                    actor["id"],
+                    ("access_denied." if forbidden else "intent.") + name,
+                    cmd.workspace or "platform",
+                )
+            if forbidden:
+                raise HTTPException(403, "Restricted monitoring scope.")
+            # No staff lock is held across a remote telemetry read.
+            try:
+                request.state.metrics = await lifecycle.send(actor, cmd)
+                request.state.conflict = request.state.metrics is None
+            except Exception:  # noqa: BLE001 - never relay transport failures
+                request.state.metrics = None
+                request.state.conflict = False
+            request.state.scope_id = cmd.workspace
+            request.state.gateway = (
+                await lifecycle.health() if name == "monitor" and not cmd.workspace else None
+            )
         # Persist a signed-command intent before dispatch. Recheck the session under
         # the same staff lock afterwards, including any intervening role change.
         if name in {"customers", "customer_change"}:
@@ -88,7 +123,7 @@ async def boundary(request: Request):
             if name not in PUBLIC:
                 user = await active_staff(db, request)
                 if (name in SECURITY and user["role"] != c.ADMIN) or (
-                    name in {"customers", "customer_change"}
+                    name in {"customers", "customer_change", "monitor", "incident_scan"}
                     and (
                         user["sid"] != actor["sid"]
                         or user["role"] != actor["role"]
@@ -441,3 +476,37 @@ async def customers(request: Request):
 @router.post("/customers/change")
 async def customer_change(request: Request):
     return await dispatch(request)
+
+
+@router.post("/monitor")
+async def monitor(request: Request):
+    state = request.state
+    await c.audit(
+        state.db,
+        state.user["id"],
+        "monitor.read" if state.metrics else "monitor.unavailable",
+        state.scope_id or "platform",
+    )
+    if state.conflict:
+        return JSONResponse({"detail": "Scope unavailable."}, 409)
+    return {"snapshot": state.metrics, "gateway": state.gateway}
+
+
+@router.get("/incidents")
+async def incident_list(request: Request):
+    return {
+        "incidents": await incidents.streams(request.state.db),
+        "thresholds": incidents.thresholds(),
+    }
+
+
+@router.post("/incidents/change")
+async def incident_change(request: Request, data: incidents.Update):
+    return await incidents.change(request, data)
+
+
+@router.post("/incidents/scan")
+async def incident_scan(request: Request):
+    if not request.state.metrics:
+        return JSONResponse({"detail": "No fresh measurements."}, 503)
+    return await incidents.scan(request, request.state.metrics, request.state.approval)

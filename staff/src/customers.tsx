@@ -1,3 +1,4 @@
+import { Monitor, type Api } from "./monitoring";
 import { useState } from "react";
 import { Building2, UserPlus } from "lucide-react";
 
@@ -64,7 +65,7 @@ type Props = {
   busy: boolean;
   page: Page;
   setPage: (v: Page) => void;
-  api: <T>(path: string, body: object) => Promise<T>;
+  api: Api;
   run: (f: () => Promise<void>) => Promise<void>;
   notify: (s: string) => void;
   history: (id: string) => void;
@@ -131,7 +132,7 @@ export function Customers({
           }}
         >
           <label>
-            Search email or organization
+            Search email or organization, workspace or ID
             <input
               type="search"
               maxLength={100}
@@ -184,6 +185,7 @@ export function Customers({
               {new Date(selected.expires * 1000).toLocaleString()}
             </p>
           )}
+          <WorkspaceMetrics key={selected.id} customer={selected} api={api} />
           {Array.from(orgs, ([id, name]) => (
             <div key={id}>
               <h3>
@@ -193,9 +195,9 @@ export function Customers({
               {selected.spaces
                 .filter((s) => s.organization_id === id)
                 .map((s) => (
-                  <p key={s.id}>
+                  <div key={s.id}>
                     {s.name} · <code>{s.id}</code>
-                  </p>
+                  </div>
                 ))}
             </div>
           ))}
@@ -344,6 +346,29 @@ export function Customers({
             </div>
           </form>
         </section>
+      )}
+    </div>
+  );
+}
+
+function WorkspaceMetrics({ customer, api }: { customer: Customer; api: Api }) {
+  const [id, set] = useState("");
+  if (!customer.spaces.length) return <p>No workspaces.</p>;
+  return (
+    <div>
+      <label>
+        Workspace monitoring
+        <select value={id} onChange={(e) => set(e.target.value)}>
+          <option value="">Choose a workspace</option>
+          {customer.spaces.map((s) => (
+            <option value={s.id} key={s.id}>
+              {s.organization} · {s.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {id && (
+        <Monitor key={id} account={customer.id} workspace={id} api={api} />
       )}
     </div>
   );

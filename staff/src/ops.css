@@ -147,3 +147,81 @@
     display: grid;
   }
 }
+
+.ops .ops-monitor {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  margin-block: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ops .ops-monitor .grid2 {
+  gap: 14px;
+  align-items: stretch;
+}
+.ops .ops-monitor .box {
+  margin: 0;
+  min-width: 0;
+}
+.ops .ops-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
+  gap: 12px;
+}
+.ops .ops-totals strong {
+  display: block;
+  font-size: 24px;
+}
+.ops .ops-facts {
+  margin: 6px 0;
+}
+.ops .ops-facts div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  padding: 7px 0;
+}
+.ops .ops-facts dd {
+  font-weight: 600;
+  margin: 0;
+}
+.ops .ops-monitor :is(small, dt) {
+  color: var(--sub);
+}
+.ops .ops-monitor summary {
+  cursor: pointer;
+  color: var(--brand);
+}
+.ops .ops-graph > div,
+.ops .ops-bar-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+  font-size: 12px;
+}
+.ops .ops-graph svg,
+.ops .ops-bar-row meter {
+  width: 100%;
+  min-width: 0;
+  max-height: 12px;
+}
+.ops .ops-monitor .ops-warn {
+  color: var(--warn);
+}
+.ops label.ops-consent {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+}
+.ops .ops-consent input {
+  width: 18px;
+  height: 18px;
+}
+.ops .ops-monitor .ops-list {
+  overflow: auto;
+}
