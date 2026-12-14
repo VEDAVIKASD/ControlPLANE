@@ -1,0 +1,363 @@
+"""Deny-by-default staff routes. All data lives in the dedicated operations database."""
+
+import asyncio
+import os
+import re
+import secrets
+from functools import lru_cache
+from typing import Literal
+from uuid import UUID, uuid4
+
+import asyncpg
+import pyotp
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from starlette.routing import Match
+
+from . import core as c
+
+COOKIE = "__Host-cp_ops"
+PASSWORD = PasswordHasher()
+PUBLIC = {"login", "begin", "finish"}
+MEMBER = {"me", "logout", "end_session"}
+SECURITY = {"directory", "invite", "change", "history"}
+
+
+@lru_cache(maxsize=1)
+def dummy():
+    return PASSWORD.hash(secrets.token_urlsafe(32))
+
+
+def denied(status=401):
+    return JSONResponse(
+        {"detail": "Staff authentication failed." if status == 401 else "Try again later."}, status
+    )
+
+
+async def boundary(request: Request):
+    name = request.scope["route"].name
+    if name not in PUBLIC | MEMBER | SECURITY:
+        raise HTTPException(403, "Access denied.")
+    forbidden = False
+    db = await c.connect()
+    try:
+        async with c.transaction(db):
+            request.state.db = db
+            if name not in PUBLIC:
+                digest = c.digest(request.cookies.get(COOKIE, ""))
+                user = await db.fetchrow(
+                    """SELECT s.id sid,u.id,u.email,u.role,u.revision
+                    FROM ops.sessions s JOIN ops.staff u ON u.id=s.staff_id
+                    WHERE s.digest=$1 AND u.state='active' AND s.touched>$2 AND s.issued>$3""",
+                    digest,
+                    c.now() - c.IDLE,
+                    c.now() - c.LIFE,
+                )
+                if not user:
+                    raise HTTPException(401, "Staff sign-in required.")
+                if name in SECURITY and user["role"] != c.ADMIN:
+                    await c.audit(db, user["id"], "access_denied." + name)
+                    forbidden = True
+                else:
+                    request.state.user = user
+                    await db.execute(
+                        "UPDATE ops.sessions SET touched=$1 WHERE id=$2", c.now(), user["sid"]
+                    )
+            if not forbidden:
+                yield
+        if forbidden:
+            raise HTTPException(403, "Security administrator required.")
+    finally:
+        await db.close()
+
+
+router = APIRouter(
+    prefix="/api/ops", dependencies=[Depends(boundary, scope="function")], include_in_schema=False
+)
+
+
+class Inputs(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class Start(Inputs):
+    ticket: SecretStr = Field(min_length=43, max_length=43)
+    password: SecretStr = Field(min_length=15, max_length=128)
+
+
+class Finish(Inputs):
+    challenge: SecretStr = Field(min_length=43, max_length=43)
+    code: SecretStr = Field(min_length=6, max_length=6)
+
+
+class Login(Inputs):
+    email: str = Field(max_length=254)
+    password: SecretStr = Field(min_length=1, max_length=128)
+    code: SecretStr = Field(min_length=6, max_length=6)
+
+
+class Invite(c.Change):
+    email: str = Field(pattern=c.EMAIL, max_length=254)
+    role: c.Role
+
+
+class Update(c.Change):
+    revision: int = Field(gt=0)
+    action: Literal["suspend", "restore", "revoke", "role"]
+    role: c.Role | None = None
+
+
+async def allowed(db, identifier):
+    # Bound work even when clients rotate identifiers. No forwarded IP trust.
+    now = c.now()
+    await db.execute("DELETE FROM ops.throttle WHERE until_time<=$1", now)
+    for key, limit in [("global", 80), (c.digest(identifier), 5)]:
+        count = await db.fetchval(
+            """INSERT INTO ops.throttle VALUES($1,1,$2)
+        ON CONFLICT(bucket) DO UPDATE SET hits=ops.throttle.hits+1 RETURNING hits""",
+            key,
+            now + 300,
+        )
+        if count > limit:
+            if count == limit + 1:
+                await c.audit(db, "anonymous", "throttled")
+            return False
+    return True
+
+
+async def reject(db):
+    await c.audit(db, "anonymous", "authentication_failed")
+    return denied()
+
+
+@router.post("/enroll")
+async def begin(request: Request, data: Start):
+    db = request.state.db
+    token = data.ticket.get_secret_value()
+    if not await allowed(db, token):
+        return denied(429)
+    uid = await db.fetchval(
+        "SELECT id FROM ops.staff WHERE ticket=$1 AND deadline>$2 AND state='pending'",
+        c.digest(token),
+        c.now(),
+    )
+    password = data.password.get_secret_value()
+    if not uid or len(password.strip()) < 15:
+        return await reject(db)
+    key = pyotp.random_base32()
+    challenge = secrets.token_urlsafe(32)
+    hashed = await asyncio.to_thread(PASSWORD.hash, password)
+    await db.execute(
+        """UPDATE ops.staff SET password_hash=$1,factor=$2,ticket=$3,state='enrolling',
+        revision=revision+1 WHERE id=$4""",
+        hashed,
+        c.cipher().encrypt((str(uid) + ":" + key).encode()),
+        c.digest(challenge),
+        uid,
+    )
+    await c.audit(db, uid, "enrollment_started")
+    return {"secret": key, "challenge": challenge}
+
+
+async def authenticate(request, response, row, code):
+    db = request.state.db
+    now = c.now()
+    if not row or row["last_step"] >= now // 30 or not re.fullmatch("[0-9]{6}", code):
+        return await reject(db)
+    uid, secret = c.cipher().decrypt(row["factor"]).decode().split(":")
+    if uid != str(row["id"]) or not pyotp.TOTP(secret).verify(code, for_time=now):
+        return await reject(db)
+    enroll = row["state"] == "enrolling"
+    await db.execute(
+        """UPDATE ops.staff SET last_step=$1,ticket=NULL,deadline=NULL,state='active',
+        revision=revision+$2 WHERE id=$3""",
+        now // 30,
+        int(enroll),
+        row["id"],
+    )
+    token = secrets.token_urlsafe(32)
+    await db.execute(
+        "DELETE FROM ops.sessions WHERE digest=$1 OR touched<=$2 OR issued<=$3",
+        c.digest(request.cookies.get(COOKIE, "")),
+        now - c.IDLE,
+        now - c.LIFE,
+    )
+    await db.execute(
+        "INSERT INTO ops.sessions VALUES($1,$2,$3,$4,$4)", uuid4(), row["id"], c.digest(token), now
+    )
+    await c.audit(db, uid, "enrolled" if enroll else "signed_in")
+    response.set_cookie(
+        COOKIE, token, max_age=c.LIFE, httponly=True, secure=True, samesite="strict", path="/"
+    )
+    return {"ok": True}
+
+
+@router.post("/verify")
+async def finish(request: Request, response: Response, data: Finish):
+    db = request.state.db
+    challenge = data.challenge.get_secret_value()
+    if not await allowed(db, challenge):
+        return denied(429)
+    row = await db.fetchrow(
+        "SELECT * FROM ops.staff WHERE ticket=$1 AND deadline>$2 AND state='enrolling'",
+        c.digest(challenge),
+        c.now(),
+    )
+    return await authenticate(request, response, row, data.code.get_secret_value())
+
+
+@router.post("/login")
+async def login(request: Request, response: Response, data: Login):
+    db = request.state.db
+    email = data.email.strip().lower()
+    if not await allowed(db, email):
+        return denied(429)
+    row = await db.fetchrow("SELECT * FROM ops.staff WHERE email=$1 AND state='active'", email)
+    try:
+        await asyncio.to_thread(
+            PASSWORD.verify,
+            row["password_hash"] if row else dummy(),
+            data.password.get_secret_value(),
+        )
+    except VerifyMismatchError:
+        return await reject(db)
+    return await authenticate(request, response, row, data.code.get_secret_value())
+
+
+@router.get("/me")
+async def me(request: Request):
+    db, user = request.state.db, request.state.user
+    sessions = await db.fetch(
+        """SELECT id,issued,touched FROM ops.sessions WHERE staff_id=$1
+        AND touched>$2 AND issued>$3 ORDER BY issued DESC""",
+        user["id"],
+        c.now() - c.IDLE,
+        c.now() - c.LIFE,
+    )
+    return {**dict(user), "sessions": [dict(s) for s in sessions]}
+
+
+@router.post("/logout")
+async def logout(request: Request, response: Response):
+    db, user = request.state.db, request.state.user
+    await db.execute("DELETE FROM ops.sessions WHERE id=$1", user["sid"])
+    await c.audit(db, user["id"], "signed_out")
+    response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="strict")
+    return {"ok": True}
+
+
+@router.post("/sessions/{sid}")
+async def end_session(request: Request, sid: UUID, data: c.Change):
+    db, user = request.state.db, request.state.user
+    if not await db.fetchval(
+        "DELETE FROM ops.sessions WHERE staff_id=$1 AND id=$2 RETURNING id", user["id"], sid
+    ):
+        raise HTTPException(404, "Session unavailable.")
+    await c.audit(db, user["id"], "session_revoked", sid, data.justification())
+    return {"ok": True}
+
+
+@router.get("/staff")
+async def directory(request: Request):
+    return [
+        dict(r)
+        for r in await request.state.db.fetch(
+            "SELECT id,email,role,state,revision FROM ops.staff ORDER BY email"
+        )
+    ]
+
+
+@router.post("/staff")
+async def invite(request: Request, data: Invite):
+    try:
+        ticket = await c.provision(
+            request.state.db, data.email, data.role, request.state.user["id"], data.justification()
+        )
+    except asyncpg.UniqueViolationError:
+        raise HTTPException(409, "Account already exists.") from None
+    return {"ticket": ticket}
+
+
+@router.post("/staff/{uid}")
+async def change(request: Request, uid: UUID, data: Update):
+    db, user = request.state.db, request.state.user
+    if uid == user["id"]:
+        raise HTTPException(403, "Self-management is restricted.")
+    row = await db.fetchrow("SELECT state,role,revision FROM ops.staff WHERE id=$1", uid)
+    if not row or data.revision != row["revision"]:
+        raise HTTPException(409, "Refresh staff access.")
+    state, role = row["state"], row["role"]
+    action = data.action
+    if action == "role" and state == "active" and data.role and data.role != role:
+        role = data.role
+        action += "." + role
+    elif action == "suspend" and state != "suspended":
+        state = "suspended"
+    elif action == "restore" and state == "suspended":
+        # The private operator must re-verify identity after suspension.
+        state = "pending"
+    elif action != "revoke":
+        raise HTTPException(409, "Invalid transition.")
+    await db.execute(
+        """UPDATE ops.staff SET state=$2,role=$3,revision=revision+1,
+        ticket=CASE WHEN $2='suspended' THEN NULL ELSE ticket END WHERE id=$1""",
+        uid,
+        state,
+        role,
+    )
+    await db.execute("DELETE FROM ops.sessions WHERE staff_id=$1", uid)
+    await c.audit(db, user["id"], action, uid, data.justification())
+    return {"ok": True}
+
+
+@router.get("/audit")
+async def history(request: Request, before: int | None = None):
+    return [
+        dict(r)
+        for r in await request.state.db.fetch(
+            """SELECT * FROM ops.audit
+        WHERE ($1::bigint IS NULL OR seq<$1) ORDER BY seq DESC LIMIT 100""",
+            before,
+        )
+    ]
+
+
+async def operations_response(request, call_next):
+    # A new route on the parent app must not silently inherit staff access.
+    if not any(route.matches(request.scope)[0] == Match.FULL for route in router.routes):
+        return JSONResponse({"detail": "Unknown staff operation."}, 404)
+    origin = os.getenv("OPS_ORIGIN", "")
+    headers = request.headers
+    if not origin.startswith("https://") or not all(
+        os.getenv(k) for k in ("OPS_DATABASE_URL", "OPS_MFA_KEY")
+    ):
+        return JSONResponse({"detail": "Staff access unavailable."}, 503)
+    if (
+        "https://" + headers.get("host", "") != origin
+        or headers.get("origin", origin) != origin
+        or "authorization" in headers
+        or headers.get("sec-fetch-site", "same-origin") != "same-origin"
+        or headers.get("x-cp-ops") != "1"
+        or (
+            request.method != "GET"
+            and (
+                headers.get("origin") != origin
+                or headers.get("content-type", "").split(";")[0] != "application/json"
+            )
+        )
+    ):
+        return JSONResponse({"detail": "Staff request denied."}, 403)
+    # There are no uploads. Bound bodies before parsing or acquiring a DB connection.
+    if request.method == "POST":
+        length = headers.get("content-length", "")
+        if not re.fullmatch("[0-9]{1,4}", length) or int(length) > 8192:
+            return JSONResponse({"detail": "A bounded request is required."}, 413)
+        if len(await request.body()) != int(length):
+            return JSONResponse({"detail": "Invalid body size."}, 400)
+    try:
+        return await call_next(request)
+    except Exception:  # noqa: BLE001 - suppress database and cryptographic failure details
+        return JSONResponse({"detail": "Staff service unavailable."}, 503)
