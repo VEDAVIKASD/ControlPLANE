@@ -1,3 +1,30 @@
+# Phase 5D · Local hardening evidence
+
+14 December 2026 · Parent 545181224e193df607cab4aa64a7a014ef7afae7 · [Findings and release gates](PRODUCTION_READINESS.md)
+
+| Check | Local observation |
+| --- | --- |
+| Python | Full disposable PostgreSQL run passed 422 tests in 153.28 s with zero skips. Two additional delivery and TLS tests subsequently passed separately. Existing Starlette and pytest-asyncio deprecation notices remain. |
+| Isolation and concurrency | 24 TLS admissions sharing one creator across separate keys and workspaces took 276 ms in a sample. Four admitted and 20 returned 429. Exact generation and evaluator ceilings held. Four simultaneous equal IDs produced one dispatch, one 200 and three 409 responses. Competing manager reviews returned 200 and 409 with one judgment and a valid chain. |
+| Failure handling | A synthetic upstream failure returned 502 followed by 503 cooldown. Missing signing configuration and missing admission storage stopped dispatch. Recovery invalidated the issued invitation. Midflight key revocation withheld the private response. Competing scheduler ticks produced one completion and a repeated tick was suppressed. |
+| Integrity | Synthetic rotation, legacy version 1, wrong signer, tenant substitution, archived proof deletion, ledger alteration and truncation checks passed. Cleanup retained the replay tombstone. |
+| Migration and restore | PostgreSQL 18 disposable cold restore retained 10,000 admissions and the original tombstone. Interrupted 006 rolled back before reapplication. Indexed count execution was 0.027 ms original and 0.058 ms restored. Single local samples only. |
+| Frontends | Six Node tests passed. Next production build and typecheck, staff TypeScript/Vite and legacy console production builds passed. |
+| Browser | Chromium exercised staff sign-in, MFA setup, incidents, provisioning, recovery and audit. Customer coverage included viewer restrictions, evidence, receipt flows, workspace switching, failures and session loss. Responsive checks at 320, 390, 768, 1024 and 1440 px and automated light/dark axe checks passed in the exercised views. Manual assistive technology review remains pending. |
+| Static and dependencies | Ruff passed on changed Python files. pip-audit reported no known vulnerabilities in 68 installed packages. npm audit reported zero known vulnerabilities across all three frontend trees. These are point-in-time scans. |
+| Governance fixtures | The original 255 development and 85 holdout cases returned empty error lists. SHA-256 values remain 07cbdc9e13110937375d2e7dd771e99f6bef8d87f61df34d6016a3e1925a44a4 and f2b51bed68e9232e069ee7ad015cd8ddf047c738676906035cef4247d1ebe532. Developer-authored regression cases do not measure independent model accuracy. |
+
+Reproduce from the repository root in an isolated environment with PG_BIN pointing to local PostgreSQL binaries. Use the repository browser harnesses with a disposable profile and local builds. Do not provide hosted URLs or live provider keys.
+
+```sh
+bash tests/ops-postgres.sh python -m pytest -q
+python tests/postgres/recovery.py
+python tests/postgres/review_race.py
+python -m bench.reliability.run
+```
+
+No hosted acceptance, paid calls or production changes. Earlier reports follow.
+
 # Phase 5C · Local monitoring validation
 
 14 December 2026. [Contract, migration and limits](OPERATIONS_MONITORING.md). All measurements below come from local tests. No hosted traffic or provider calls.

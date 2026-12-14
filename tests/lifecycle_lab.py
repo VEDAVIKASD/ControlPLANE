@@ -52,6 +52,8 @@ def service(mp, staff):
         finally:
             await conn.close()
 
+    cleanup_pw = secrets.token_urlsafe(24)
+
     async def setup():
         await sql(f"CREATE DATABASE {name}", database="postgres")
         await sql(f"""REVOKE ALL ON DATABASE {name} FROM PUBLIC;
@@ -61,13 +63,16 @@ def service(mp, staff):
             REVOKE CREATE ON SCHEMA public FROM PUBLIC""")
         for file in [
             Path("ledger/schema.sql"),
-            *sorted(Path("ledger/migrations").glob("00[1-5]*sql")),
+            *sorted(Path("ledger/migrations").glob("00[1-6]*sql")),
         ]:
             await sql(file.read_text())
-        await sql(f"""GRANT SELECT ON cp_workspace_status,cp_request_metrics,cp_ledger_health,cp_integrity_checks TO {role};
+        await sql(f"""GRANT SELECT ON cp_failures,cp_workspace_status,cp_request_metrics,cp_ledger_health,cp_integrity_checks TO {role};
         CREATE ROLE verifier_{suffix} LOGIN PASSWORD '{verify_pw}';
+        CREATE ROLE cleanup_{suffix} LOGIN PASSWORD '{cleanup_pw}';
+        GRANT CONNECT ON DATABASE {name} TO cleanup_{suffix};
+        GRANT SELECT,DELETE ON cp_admissions,cp_failures,cp_integrity_checks TO cleanup_{suffix};
         GRANT CONNECT ON DATABASE {name} TO verifier_{suffix};
-        GRANT SELECT ON audit_events TO verifier_{suffix};
+        GRANT SELECT ON cp_signed_receipts,audit_events TO verifier_{suffix};
         GRANT INSERT(events,valid_chain,samples,matched) ON cp_integrity_checks TO verifier_{suffix};
         GRANT SELECT(id,email,revision,lifecycle), INSERT, UPDATE(revision,lifecycle,password_hash,recovery_hash) ON platform_accounts TO {role};
         GRANT SELECT,INSERT ON platform_organizations,platform_lifecycle_events TO {role};
@@ -81,7 +86,10 @@ def service(mp, staff):
         GRANT SELECT,INSERT,UPDATE,DELETE ON platform_activations,platform_accounts,
         platform_organizations,platform_workspaces,platform_login_buckets,platform_memberships,
         platform_keys,platform_sessions,platform_invitations TO {web};
-        GRANT SELECT,INSERT ON audit_events TO {web};
+        GRANT SELECT ON tenant_settings,workspace_governance TO {web};
+        GRANT SELECT,INSERT ON audit_events,request_reservations,cp_signed_receipts TO {web};
+        GRANT SELECT,INSERT,UPDATE(outcome,finished) ON cp_admissions TO {web};
+        GRANT SELECT,INSERT,UPDATE(total) ON cp_failures TO {web};
         GRANT USAGE ON SEQUENCE audit_events_id_seq TO {role},{web};""")
         assert not (
             await sql("SELECT has_database_privilege($1,$2,'CONNECT') allowed", staff.role, name)
@@ -181,6 +189,7 @@ def service(mp, staff):
             with TestClient(customer, headers=CSRF) as client:
                 yield SimpleNamespace(
                     customer=client,
+                    maintenance=get_sessionmaker(engine("cleanup_" + suffix, cleanup_pw)),
                     verifier=get_sessionmaker(engine("verifier_" + suffix, verify_pw)),
                     app=customer,
                     private=private,

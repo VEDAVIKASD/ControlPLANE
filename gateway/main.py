@@ -127,6 +127,21 @@ def create_app(
 
     app.include_router(chat_router)
 
+    @app.get("/readyz")
+    async def readiness():
+        import asyncio
+
+        from fastapi.responses import JSONResponse
+
+        from gateway.resources import ready
+        try:
+            async with asyncio.timeout(3):
+                ok = await ready(app.state.sessionmaker)
+        except Exception:  # noqa: BLE001 - fail closed on invalid configuration
+            ok = False
+        return JSONResponse({"ready": bool(ok)},status_code=200 if ok else 503,
+                            headers={"Cache-Control":"no-store"})
+
     @app.get("/")
     @app.get("/healthz")
     async def healthz():

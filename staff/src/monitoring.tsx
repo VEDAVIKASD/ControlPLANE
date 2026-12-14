@@ -50,6 +50,7 @@ type Snapshot = {
   provider: Timing;
   handler: Timing;
   governance: Timing;
+  preledger: number | null;
   trend: { day: string; requests: number; interventions: number }[];
   history: { action: string; recorded: number }[];
 };
@@ -264,7 +265,8 @@ export function Monitor({
             ))}
         </section>
       </div>
-      <h2>Request activity · 7 UTC days</h2>
+      <h2>Request activity · {s.trend.length} UTC days</h2>
+      {s.preledger != null && <p>Gateway failures before ledger commit (all routes): {s.preledger}</p>}
       {!n && <p>No recorded requests in this window.</p>}
       <div className="grid2">
         <section className="box">
@@ -476,7 +478,7 @@ export function Incidents({
             />
           </label>
           <details>
-            <summary>Detection thresholds · 7 UTC days</summary>
+            <summary>Detection thresholds · configured window</summary>
             <Facts
               rows={Object.entries(feed.thresholds).map(([k, v]) => [
                 words(k),

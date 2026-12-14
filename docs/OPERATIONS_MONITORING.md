@@ -1,3 +1,7 @@
+# Phase 5D update
+
+See [production readiness](PRODUCTION_READINESS.md) for the bounded incident register, local scheduled scans, global pre-commit failure counter, configurable monitoring window, retention and independent archive verification. The Phase 5C descriptions below are historical.
+
 # Phase 5C · Local operations monitoring
 
 Base: draft #11 at `ac8265c857b35e0dd5b8abc5ab0cd3b23e733b0c`. The staff application still runs independently. See [customer lifecycle](CUSTOMER_LIFECYCLE.md) for private service setup. The Phase 5A artifact and its hosted prerequisites remain separate.

@@ -17,7 +17,7 @@ export type Receipt = {
   chain: string;
   decision: string | null;
   persisted: boolean;
-  signed_receipt?: { algorithm: string; signature: string; payload: string };
+  signed_receipt?: { algorithm: string; signature: string; payload: string; kid?: string };
 };
 const bytes = (s: string) => Uint8Array.from(atob(s), (x) => x.charCodeAt(0));
 export async function verify(
@@ -40,6 +40,7 @@ export async function verify(
     const raw = bytes(s.payload);
     const valid =
       s.algorithm === "Ed25519" &&
+      (s.kid === undefined || s.kid === fingerprint) &&
       (await crypto.subtle.verify("Ed25519", pk, bytes(s.signature), raw));
     if (!valid) return { signature: "Failed", payload: "Failed", fingerprint };
     const c = JSON.parse(new TextDecoder().decode(raw));

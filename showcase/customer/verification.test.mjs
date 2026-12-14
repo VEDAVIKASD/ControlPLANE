@@ -61,3 +61,9 @@ test("reject inconsistent receipt envelopes even with a valid signature", async 
     assert.equal(status.payload, "Failed");
   }
 });
+test("key identifiers must agree with the actual Ed25519 key", async () => {
+  const { fingerprint } = await verify(r, d, key);
+  const signed = kid => ({ ...r, signed_receipt: { ...r.signed_receipt, kid } });
+  assert.equal((await verify(signed(fingerprint), d, key)).signature, "Valid");
+  assert.equal((await verify(signed("a".repeat(64)), d, key)).signature, "Failed");
+});
