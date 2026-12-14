@@ -1,4 +1,4 @@
-"use client";
+import { QRCodeSVG } from "qrcode.react";
 
 import { useEffect, useRef, useState, FormEvent } from "react";
 import {
@@ -40,7 +40,7 @@ type Entry = {
   hash: string;
   previous: string;
 };
-type Secret = { secret: string; challenge: string };
+type Secret = { secret: string; challenge: string; account: string };
 type Task = { label: string; path: string; body: Record<string, unknown> };
 const tabs = [
   ["Overview", LayoutDashboard],
@@ -91,12 +91,36 @@ export default function Operations() {
     [search, filter] = useState(""),
     [task, ask] = useState<Task>(),
     [ticket, deliver] = useState("");
+  const localCode = useRef("");
+  const [digest, setDigest] = useState("");
+  function discard() {
+    localCode.current = "";
+    setDigest("");
+  }
+  async function generate() {
+    const raw = crypto.getRandomValues(new Uint8Array(32));
+    const value = btoa(String.fromCharCode(...raw))
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replace(/=+$/, "");
+    const bytes = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(value),
+    );
+    localCode.current = value;
+    setDigest(
+      Array.from(new Uint8Array(bytes), (n) =>
+        n.toString(16).padStart(2, "0"),
+      ).join(""),
+    );
+  }
   const modal = useRef<HTMLDialogElement>(null),
     epoch = useRef(0);
   const channel = useRef<BroadcastChannel | null>(null);
   const admin = user?.role === "security_admin";
   function clear() {
     epoch.current++;
+    discard();
     identify(null);
     directory([]);
     history([]);
@@ -197,14 +221,15 @@ export default function Operations() {
     return () => clearTimeout(timer);
   }, [user]);
   useEffect(() => {
-    if (!setup && !ticket) return;
+    if (!setup && !ticket && !digest) return;
     const timer = setTimeout(() => {
+      discard();
       challenge(undefined);
       deliver("");
       fail("Enrollment details cleared. Contact security if the code expired.");
     }, 900000);
     return () => clearTimeout(timer);
-  }, [setup, ticket]);
+  }, [setup, ticket, digest]);
   useEffect(() => {
     if (task || ticket) modal.current?.showModal();
     else modal.current?.close();
@@ -313,7 +338,13 @@ export default function Operations() {
                 run(async () => {
                   const values = Object.fromEntries(data);
                   if (enroll && !setup) {
-                    challenge(await api<Secret>("enroll", values));
+                    challenge(
+                      await api<Secret>("enroll", {
+                        ...values,
+                        ticket: localCode.current || values.ticket,
+                      }),
+                    );
+                    discard();
                     return;
                   }
                   await api(
@@ -329,25 +360,76 @@ export default function Operations() {
               {setup ? (
                 <>
                   <p>
-                    In your authenticator app, add a time-based account for
-                    ControlPlane Staff with this private setup key. Enter its
+                    Scan this QR code with your authenticator app or enter the
+                    private setup key manually. Never share either. Enter the
                     current six-digit code.
                   </p>
+                  <QRCodeSVG
+                    className="otp-qr"
+                    role="img"
+                    aria-label="Private authenticator setup QR code"
+                    size={212}
+                    marginSize={4}
+                    value={
+                      "otpauth://totp/ControlPlane%20Staff:" +
+                      encodeURIComponent(setup.account) +
+                      "?secret=" +
+                      setup.secret +
+                      "&issuer=ControlPlane%20Staff&algorithm=SHA1&digits=6&period=30"
+                    }
+                  />
                   <code className="ops-secret">{setup.secret}</code>
                   {code}
                 </>
               ) : (
                 <>
                   {enroll ? (
-                    <label>
-                      Private activation or recovery code
-                      <input
-                        required
-                        name="ticket"
-                        type="password"
-                        autoComplete="off"
-                      />
-                    </label>
+                    digest ? (
+                      <>
+                        <p>
+                          Send only this digest to your verified operator. Keep
+                          this tab open. After the operator confirms
+                          registration, set your new password and finish within
+                          15 minutes.
+                        </p>
+                        <code className="digest">{digest}</code>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            run(async () => {
+                              await navigator.clipboard.writeText(digest);
+                              notify("Digest copied.");
+                            })
+                          }
+                        >
+                          Copy digest
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          disabled={busy}
+                          type="button"
+                          onClick={() => run(generate)}
+                        >
+                          Generate private activation
+                        </button>
+                        <p>
+                          For initial setup or verified recovery, generate a
+                          digest above. If you received an invitation, enter its
+                          code below.
+                        </p>
+                        <label>
+                          Private activation or recovery code
+                          <input
+                            required
+                            name="ticket"
+                            type="password"
+                            autoComplete="off"
+                          />
+                        </label>
+                      </>
+                    )
                   ) : (
                     <label>
                       Staff email
@@ -389,6 +471,7 @@ export default function Operations() {
             <button
               disabled={busy}
               onClick={() => {
+                discard();
                 start(!enroll);
                 challenge(undefined);
                 fail("");

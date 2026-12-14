@@ -159,7 +159,7 @@ async def begin(request: Request, data: Start):
         uid,
     )
     await c.audit(db, uid, "enrollment_started")
-    return {"secret": key, "challenge": challenge}
+    return {"secret": key, "challenge": challenge, "account": str(uid)}
 
 
 async def authenticate(request, response, row, code):

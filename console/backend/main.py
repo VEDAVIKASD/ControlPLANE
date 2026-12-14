@@ -53,7 +53,6 @@ from gateway.access import hosted, principal
 from console.backend.platform import router as platform_router
 from console.backend.customer import router as customer_router
 from console.backend.workspace_scope import console_scope
-from console.ops.api import operations_response, router as ops_router
 from ledger.receipt import sign_receipt, verification_key
 from ledger.audit import AuditLedger, AuditRecord, verify_chain
 from gateway import governance_preflight, preview_preflight
@@ -239,26 +238,18 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
         allow_headers=["*"],
     )
 
-    app.include_router(ops_router)
     app.include_router(platform_router)
     app.include_router(customer_router)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
-        if request.url.path.startswith(("/api/platform/", "/api/ops/")):
+        if request.url.path.startswith("/api/platform/"):
             return JSONResponse({"detail": "Invalid request fields."}, status_code=422,
                                 headers={"Cache-Control": "private, no-store"})
         return await request_validation_exception_handler(request, exc)
 
     @app.middleware("http")
     async def private_api_responses(request: Request, call_next):
-        if request.scope["path"].startswith("/api/ops/"):
-            response = await operations_response(request, call_next)
-            for header in ("access-control-allow-origin", "access-control-allow-credentials"):
-                if header in response.headers:
-                    del response.headers[header]
-            response.headers["Cache-Control"] = "private, no-store"
-            return response
         response = await call_next(request)
         if request.url.path.startswith("/api/") and request.url.path != "/api/demo-request":
             response.headers["Cache-Control"] = "private, no-store"

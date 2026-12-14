@@ -8,11 +8,14 @@ import secrets
 import time
 from contextlib import asynccontextmanager
 from typing import Literal
+from urllib.parse import unquote
 from uuid import uuid4
 
 import asyncpg
 from cryptography.fernet import Fernet
 from pydantic import BaseModel, ConfigDict, Field
+
+from . import preflight
 
 Role = Literal["viewer", "support", "provisioning_admin", "security_admin"]
 ADMIN = "security_admin"
@@ -53,13 +56,22 @@ def cipher():
     return Fernet(os.environ["OPS_MFA_KEY"].encode())
 
 
-async def connect():
-    dsn = os.environ["OPS_DATABASE_URL"]
-    if not dsn.startswith(("postgres://", "postgresql://")):
-        raise ValueError("PostgreSQL required")
-    # Runtime and bootstrap both require verified TLS. Tests inject loopback connections.
+async def connect(*, operator=False):
+    role = preflight.OPERATOR if operator else preflight.ROLE
+    url = preflight.endpoint(
+        os.environ["OPS_OPERATOR_URL" if operator else "OPS_DATABASE_URL"], role
+    )
     return await asyncpg.connect(
-        dsn, ssl="verify-full", timeout=5, command_timeout=10, statement_cache_size=0
+        host=preflight.HOST,
+        port=preflight.PORT,
+        database=preflight.DATABASE,
+        user=role,
+        password=unquote(url.password),
+        ssl=preflight.trust(),
+        timeout=5,
+        command_timeout=10,
+        statement_cache_size=0,
+        server_settings={"search_path": "pg_catalog"},
     )
 
 
@@ -112,20 +124,28 @@ def verify(rows):
     return True
 
 
-async def provision(db, email, role, actor, reason, *, recover=False, bootstrap=False):
+async def provision(
+    db, email, role, actor, reason, *, recover=False, bootstrap=False, ticket_digest=None
+):
     """Caller holds transaction lock and has verified operator authority."""
     if len(email) > 254 or not re.fullmatch(EMAIL, email):
         raise ValueError("Invalid address")
     if bootstrap and await db.fetchval("SELECT EXISTS(SELECT FROM ops.staff)"):
         raise ValueError("Already initialized")
-    token = secrets.token_urlsafe(32)
+    if recover or bootstrap:
+        if not re.fullmatch("[0-9a-f]{64}", ticket_digest or ""):
+            raise ValueError("Owner-generated digest required")
+        token = None
+    else:
+        token = secrets.token_urlsafe(32)
+        ticket_digest = digest(token)
     if recover:
         uid = await db.fetchval(
             """UPDATE ops.staff SET state='pending',ticket=$2,deadline=$3,
             revision=revision+1,password_hash=NULL,factor=NULL,last_step=-1
             WHERE email=$1 AND state!='suspended' RETURNING id""",
             email,
-            digest(token),
+            ticket_digest,
             now() + ENROLL,
         )
         if not uid:
@@ -140,7 +160,7 @@ async def provision(db, email, role, actor, reason, *, recover=False, bootstrap=
             uid,
             email,
             role,
-            digest(token),
+            ticket_digest,
             now() + ENROLL,
         )
         action = ("bootstrap." if bootstrap else "invite.") + role

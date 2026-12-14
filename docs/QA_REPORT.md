@@ -1,3 +1,28 @@
+# Phase 5A Gate A
+
+14 December 2026 · Offline and local engineering only. The [standalone package](OPERATIONS_ACCEPTANCE.md) supersedes the earlier combined service design.
+
+| Suite | Result |
+|---|---|
+| Full Python run | 401 passed, zero skips, one Starlette TestClient deprecation warning |
+| Staff integration subset within that run | 13 passed against disposable SCRAM PostgreSQL 19 with local CA and TLS |
+| Node | Five passed |
+| Frontends | Staff Vite/TypeScript, customer Vite/TypeScript and showcase Next/TypeScript passed |
+| Dependency checks | npm audit reported zero known vulnerabilities in each of the three frontend trees |
+| Static checks | New and changed staff Python code and tests passed Ruff. Staff Vercel config passed JSON schema validation |
+| Offline reliability | 255 development and 85 holdout exact decisions matched the frozen fixtures |
+| Browser | Both staff and existing customer Chromium/axe runs passed across both themes and five responsive widths |
+
+The staff build failed as expected with an injected synthetic Gemini variable. A clean build staged exactly 12 explicitly selected files. The production entrypoint loaded in a fresh interpreter installed from staff requirements plus the HTTP test client. Only target constants, loopback test CA and test-specific credentials were substituted in the lab. The application served /ops without gateway, customer backend, ledger or SQLAlchemy imports. Staff sessions could not use customer routes, customer owner cookies and service keys failed staff authorization, and unregistered operations routes returned 404. Customer routes, API documentation, marketing pages and gateway paths were absent from the staged service.
+
+Actual TLS connections succeeded against the local certificate and failed with an untrusted issuer or mismatched hostname. Startup rejected missing or mismatched configuration, wrong targets, non-Preview Vercel metadata, excess role rights, login-enabled owner, public grants, audit mutations including column grants, revoked audit insert, missing table, column changes and disabled immutability trigger. Existing checks for concurrency, MFA replay, session revocation, approval and atomic audit writes remained green.
+
+Browser activation generated a 256-bit owner-held code without network activity. Only the digest was passed to the private test operator. A digest could not redeem the invitation. The browser presented the raw code once for redemption. A local decoder read the synthetic QR from memory, matched the manual secret and issuer and produced an accepted TOTP. No QR image was saved. Staff browser requests used the real local ASGI routes and compiled assets through Playwright interception. No external requests occurred. Automated accessibility checks cover selected WCAG rules and cannot certify conformance.
+
+No hosted behavior is claimed. PostgreSQL 18 on Neon, the actual branch alias, Vercel proxy and build environment, personal authenticator, private operator process and commercial eligibility remain Gate B checks. No additional inference budget was used.
+
+---
+
 # Phase 5A local acceptance
 
 14 December 2026 · Branch `feature/internal-operations` · Parent `65dc7e60e6df68c652a48cf9fb2d4c19e06ba7ae`. Phase 4C is accepted with the prior execution-limit deviation preserved.

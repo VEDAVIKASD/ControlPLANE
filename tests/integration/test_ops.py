@@ -8,8 +8,11 @@ import pyotp
 import pytest
 from fastapi.testclient import TestClient
 
+from console.backend.main import create_app as customer_app
 from console.ops import core
 from console.ops.api import COOKIE
+from ledger.db import init_models
+from tests.integration.test_gateway_roundtrip import _sqlite_engine
 from tests.integration.test_platform import onboard
 from tests.ops_lab import ADMIN, HEAD, JUST, ORIGIN, lab
 
@@ -50,25 +53,51 @@ def login(env, key, password=PASS):
     )
 
 
-def test_boundary(env, monkeypatch):
+def test_boundary(env, monkeypatch, tmp_path):
     cl = env.client
     assert cl.get(ROOT + "me").status_code == 401
-    tenant, _ = onboard(cl, "customer@example.test", "Tenant")
-    token = cl.post(
-        f"/api/platform/workspaces/{tenant}/keys",
-        headers={"x-controlplane-csrf": "1"},
-        json={"name": "Customer", "scope": "audit:read"},
-    ).json()["key"]
-    assert cl.get(ROOT + "staff").status_code == 401
-    assert cl.get(ROOT + "me", headers={"authorization": "Bearer " + token}).status_code == 403
-    cl.cookies.clear()
-    enroll(env)
-    for tenant_id in [tenant, str(uuid4())]:
-        assert (
-            cl.get("/api/events", headers={"x-controlplane-workspace": tenant_id}).status_code
-            == 401
-        )
-        assert cl.get(f"/api/platform/workspaces/{tenant_id}/governance").status_code == 401
+    app = customer_app(engine=_sqlite_engine(tmp_path / "customer.db"))
+    with monkeypatch.context() as cust, TestClient(app) as customer:
+        cust.setenv("CONTROLPLANE_PLATFORM_ENABLED", "1")
+        customer.portal.call(init_models, app.state.engine)
+        tenant, _ = onboard(customer, "customer@example.test", "Tenant")
+        token = customer.post(
+            f"/api/platform/workspaces/{tenant}/keys",
+            headers={"x-controlplane-csrf": "1"},
+            json={"name": "Customer", "scope": "audit:read"},
+        ).json()["key"]
+        cookie = "cp_platform_session=" + customer.cookies.get("cp_platform_session")
+        assert customer.get(ROOT + "me").status_code == 404
+        cust.delenv("CONTROLPLANE_PLATFORM_ENABLED")
+        assert cl.get(ROOT + "staff", headers={"cookie": cookie}).status_code == 401
+        assert cl.get(ROOT + "me", headers={"authorization": "Bearer " + token}).status_code == 403
+        enroll(env)
+        for path in [
+            "/api/events",
+            "/api/platform/me",
+            "/v1/chat/completions",
+            "/console",
+            "/app",
+            "/developer",
+            "/",
+            "/docs",
+            "/openapi.json",
+        ]:
+            assert cl.get(path).status_code == 404
+        customer.cookies.clear()
+        cust.setenv("CONTROLPLANE_PLATFORM_ENABLED", "1")
+        for tenant_id in [tenant, str(uuid4())]:
+            headers = {
+                "cookie": COOKIE + "=" + cl.cookies.get(COOKIE),
+                "x-controlplane-workspace": tenant_id,
+            }
+            assert customer.get("/api/events", headers=headers).status_code == 401
+            assert (
+                customer.get(
+                    f"/api/platform/workspaces/{tenant_id}/governance", headers=headers
+                ).status_code
+                == 401
+            )
     for headers in [
         {"origin": "https://foreign.test"},
         {"sec-fetch-site": "cross-site"},
@@ -87,7 +116,7 @@ def test_enrollment(env):
     ticket = env.issue()
     with pytest.raises(ValueError):
         env.issue()
-    cl.cookies.set(COOKIE, "fixed", domain="ops.example.test", path="/")
+    cl.cookies.set(COOKIE, "fixed", domain=ORIGIN.split("//")[1], path="/")
     setup = begin(cl, ticket).raise_for_status().json()
     assert begin(cl, ticket).status_code == 401
     assert cl.get(ROOT + "me").status_code == 401
@@ -245,3 +274,203 @@ def test_fail_closed(env, monkeypatch):
     assert len(cl.get(ROOT + "staff").json()) == 1
     assert cl.post(ROOT + "logout", json={}).status_code == 503
     assert cl.get(ROOT + "me").is_success
+
+
+def test_startup_constraints(env, monkeypatch):
+    import asyncio
+    import ssl
+
+    from console.ops import preflight as p
+    from console.ops.standalone import check
+
+    dsn = os.environ["OPS_DATABASE_URL"]
+    assert env.sql("SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()")[0]["ssl"]
+    for key in ["OPS_ORIGIN", "OPS_DATABASE_URL", "OPS_MFA_KEY", "OPS_MFA_KEY_SHA256"]:
+        with monkeypatch.context() as override:
+            override.delenv(key)
+            with pytest.raises(RuntimeError):
+                p.configuration()
+    for key, value in [
+        ("OPS_DATABASE_URL", dsn + "?sslmode=disable"),
+        ("OPS_DATABASE_URL", dsn.replace(env.db, "controlplane_governance_activation")),
+        ("OPS_DATABASE_URL", dsn.replace(env.role, "neondb_owner")),
+        ("OPS_DATABASE_URL", dsn.replace("127.0.0.1", "untrusted.invalid")),
+        ("OPS_ORIGIN", ORIGIN + "/"),
+        ("OPS_ORIGIN", ORIGIN + ".invalid"),
+        ("OPS_ORIGIN", ORIGIN.replace("https:", "http:")),
+        ("OPS_MFA_KEY_SHA256", "a" * 64),
+        ("OPS_MFA_KEY", "invalid"),
+        ("OPS_OPERATOR_URL", "unavailable"),
+        ("DATABASE_URL", "invalid"),
+        ("GEMINI_API_KEY", "invalid"),
+        ("CONTROLPLANE_DATABASE_URL", "invalid"),
+        ("CONTROLPLANE_RECEIPT_SIGNING_KEY", "invalid"),
+        ("CONTROLPLANE_PROVIDER_ENCRYPTION_KEY", "invalid"),
+        ("CONTROLPLANE_CREDENTIALS_JSON", "invalid"),
+        ("VERCEL_ENV", "production"),
+    ]:
+        with monkeypatch.context() as override:
+            override.setenv(key, value)
+            with pytest.raises(RuntimeError):
+                p.configuration()
+            with (
+                pytest.raises(RuntimeError, match="Operations startup checks failed"),
+                TestClient(env.app),
+            ):
+                pass
+    with monkeypatch.context() as override:
+        override.setenv("VERCEL_ENV", "preview")
+        override.setenv("VERCEL_GIT_COMMIT_REF", "feature/governance-activation")
+        with pytest.raises(RuntimeError):
+            p.configuration()
+        override.setenv("VERCEL_GIT_COMMIT_REF", p.BRANCH)
+        with pytest.raises(RuntimeError):
+            p.configuration()
+        override.setenv("VERCEL_GIT_COMMIT_SHA", "a" * 40)
+        p.configuration()
+    with monkeypatch.context() as override:
+        override.setattr(p.certifi, "where", lambda: None)
+        with pytest.raises(ssl.SSLCertVerificationError):
+            asyncio.run(check())
+    with monkeypatch.context() as override:
+        override.setattr(p, "HOST", "localhost")
+        override.setenv("OPS_DATABASE_URL", dsn.replace("127.0.0.1", "localhost"))
+        with pytest.raises(ssl.SSLCertVerificationError):
+            asyncio.run(check())
+
+
+def test_database_drift(env, monkeypatch):
+    import asyncio
+
+    from console.ops import preflight as p
+    from console.ops.standalone import check
+
+    async def unexpected():
+        db = await core.connect()
+        try:
+            for field in ("DATABASE", "ROLE", "OWNER"):
+                with monkeypatch.context() as override:
+                    override.setattr(p, field, "wrong_identity")
+                    with pytest.raises(RuntimeError):
+                        await p.inspect(db)
+        finally:
+            await db.close()
+
+    asyncio.run(unexpected())
+    role = env.role
+    for grant, revoke in [
+        (
+            f"GRANT CONNECT ON DATABASE {env.db} TO PUBLIC",
+            f"REVOKE CONNECT ON DATABASE {env.db} FROM PUBLIC",
+        ),
+        (f"ALTER ROLE {env.owner} LOGIN", f"ALTER ROLE {env.owner} NOLOGIN"),
+        (f"GRANT UPDATE ON ops.audit TO {role}", f"REVOKE UPDATE ON ops.audit FROM {role}"),
+        (
+            f"GRANT UPDATE(reason) ON ops.audit TO {role}",
+            f"REVOKE UPDATE(reason) ON ops.audit FROM {role}",
+        ),
+        ("GRANT DELETE ON ops.audit TO PUBLIC", "REVOKE DELETE ON ops.audit FROM PUBLIC"),
+        (f"REVOKE INSERT ON ops.audit FROM {role}", f"GRANT INSERT ON ops.audit TO {role}"),
+        (f"ALTER ROLE {role} CREATEDB", f"ALTER ROLE {role} NOCREATEDB"),
+        (f"GRANT pg_monitor TO {role}", f"REVOKE pg_monitor FROM {role}"),
+        (f"GRANT CREATE ON SCHEMA ops TO {role}", f"REVOKE CREATE ON SCHEMA ops FROM {role}"),
+        (
+            "ALTER TABLE ops.audit DISABLE TRIGGER immutable",
+            "ALTER TABLE ops.audit ENABLE TRIGGER immutable",
+        ),
+        (
+            "ALTER TABLE ops.staff RENAME COLUMN factor TO wrong",
+            "ALTER TABLE ops.staff RENAME COLUMN wrong TO factor",
+        ),
+        (
+            "ALTER TABLE ops.sessions SET SCHEMA public",
+            "ALTER TABLE public.sessions SET SCHEMA ops",
+        ),
+    ]:
+        env.sql(grant, admin=True)
+        with pytest.raises(RuntimeError):
+            asyncio.run(check())
+        env.sql(revoke, admin=True)
+        asyncio.run(check())
+
+
+def test_digest_only_bootstrap(env):
+    import hashlib
+
+    ticket = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(ticket.encode()).hexdigest()
+    with pytest.raises(ValueError):
+        env.issue(digest=ticket)
+    assert env.issue(digest=digest) is None
+    assert env.sql("SELECT ticket FROM ops.staff")[0]["ticket"] == digest
+    assert begin(env.client, digest).status_code == 422
+    assert env.client.get(ROOT + "me").status_code == 401
+    enroll(env, ticket=ticket)
+    assert env.sql("SELECT ticket FROM ops.staff")[0]["ticket"] is None
+    assert digest not in env.client.get(ROOT + "audit").text
+
+
+def test_isolated_artifact(env, tmp_path):
+    """Load the actual staged app in a fresh interpreter with no customer environment."""
+    import subprocess
+    import sys
+
+    from staff.stage import stage
+
+    artifact = tmp_path / "package"
+    stage(artifact)
+    paths = [str(p.relative_to(artifact)) for p in artifact.rglob("*") if p.is_file()]
+    assert len(paths) == 12
+    assert not any(
+        name in path
+        for path in paths
+        for name in [
+            "gateway",
+            "ledger",
+            "operator.py",
+            "platform",
+            "schema.sql",
+            "customer",
+            ".env",
+        ]
+    )
+    child = {
+        k: os.environ[k]
+        for k in (
+            "OPS_ORIGIN",
+            "OPS_DATABASE_URL",
+            "OPS_MFA_KEY",
+            "OPS_MFA_KEY_SHA256",
+            "OPS_TEST_CA",
+        )
+    }
+    result = subprocess.run(
+        [
+            os.getenv("OPS_TEST_PYTHON", sys.executable),
+            "-B",
+            "-c",
+            """
+import os,sys
+from urllib.parse import urlsplit
+from fastapi.testclient import TestClient
+from index import app
+from console.ops import preflight as p
+url=urlsplit(os.environ["OPS_DATABASE_URL"])
+p.HOST,p.PORT,p.DATABASE,p.ROLE=url.hostname,url.port,url.path[1:],url.username
+p.OWNER=p.ROLE.replace("staff_","owner_")
+p.certifi.where=lambda:os.environ["OPS_TEST_CA"]
+with TestClient(app,base_url=p.ORIGIN) as cl:
+    assert cl.get("/ops").status_code==200
+    assert cl.get("/api/ops/me",headers={"x-cp-ops":"1"}).status_code==401
+    for path in ["/api/platform/me","/console","/v1/chat/completions","/api/events","/healthz","/docs","/"]:
+        assert cl.get(path).status_code==404
+    assert not any(x.startswith(("gateway","ledger","console.backend","sqlalchemy")) for x in sys.modules)
+""",
+        ],
+        check=False,
+        cwd=artifact,
+        env=child,
+        capture_output=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, "Standalone startup failed"

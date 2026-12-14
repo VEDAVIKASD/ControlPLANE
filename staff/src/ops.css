@@ -93,3 +93,16 @@
     font-size: 12px;
   }
 }
+.ops .otp-qr {
+  background: white;
+  max-width: 100%;
+  height: auto;
+  margin: auto;
+  display: block;
+}
+.ops .digest {
+  overflow-wrap: anywhere;
+  user-select: all;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
