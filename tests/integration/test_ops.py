@@ -420,7 +420,7 @@ def test_isolated_artifact(env, tmp_path):
     artifact = tmp_path / "package"
     stage(artifact)
     paths = [str(p.relative_to(artifact)) for p in artifact.rglob("*") if p.is_file()]
-    assert len(paths) == 12
+    assert len(paths) == 14
     assert not any(
         name in path
         for path in paths

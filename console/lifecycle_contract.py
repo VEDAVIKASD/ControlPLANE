@@ -1,0 +1,141 @@
+"""Private v1 wire format shared by two independently packaged processes."""
+
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+PATH = "/internal/v1/lifecycle"
+Name = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=100, pattern=r"^[^\x00-\x1f\x7f]+$"
+    ),
+]
+Digest = Annotated[str, Field(pattern="^[0-9a-f]{64}$")]
+Reference = Annotated[str, Field(pattern="^[A-Z]{2,10}-[0-9]{1,10}$")]
+Action = Literal[
+    "provision",
+    "organization",
+    "workspace",
+    "reissue",
+    "recover",
+    "suspend",
+    "reactivate",
+    "offboard",
+]
+REASONS = {
+    "provision": "onboarding",
+    "organization": "onboarding",
+    "workspace": "onboarding",
+    "reissue": "verified_activation",
+    "recover": "verified_recovery",
+    "suspend": "access_review",
+    "reactivate": "access_review",
+    "offboard": "offboarding",
+}
+
+
+def permitted(role, action):
+    return (
+        role == "security_admin"
+        or (
+            role == "provisioning_admin"
+            and action in {"directory", "provision", "organization", "workspace"}
+        )
+        or (role == "support" and action == "directory")
+    )
+
+
+class Wire(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class Directory(Wire):
+    action: Literal["directory"]
+    after: UUID | None = None
+    search: str = Field(default="", max_length=100)
+
+
+class Change(Wire):
+    action: Action
+    operation: UUID
+    reference: Reference
+    confirm: bool
+    reason: str
+    account: UUID | None = None
+    revision: int | None = Field(default=None, ge=1)
+    email: str | None = Field(
+        default=None, max_length=254, pattern=r"^[a-z0-9._+%-]+@[a-z0-9.-]+[.][a-z]{2,}$"
+    )
+    organization: Name | None = None
+    organization_id: UUID | None = None
+    workspace: Name | None = None
+    digest: Digest | None = None
+    verified: bool = False
+
+    @model_validator(mode="after")
+    def scope(self):
+        fields = {
+            "account",
+            "revision",
+            "email",
+            "organization",
+            "organization_id",
+            "workspace",
+            "digest",
+        }
+        required = {"account", "revision"} if self.action != "provision" else {"email"}
+        if self.action in {"provision", "organization"}:
+            required.add("organization")
+        if self.action in {"provision", "organization", "workspace"}:
+            required.add("workspace")
+        if self.action == "workspace":
+            required.add("organization_id")
+        if self.action in {"provision", "recover", "reissue"}:
+            required.add("digest")
+        if (
+            not self.confirm
+            or self.reason != REASONS[self.action]
+            or self.verified != ("digest" in required)
+            or required != {k for k in fields if getattr(self, k) is not None}
+        ):
+            raise ValueError("Invalid action scope")
+        return self
+
+
+class Envelope(Wire):
+    audience: Literal["cp.customer.lifecycle.v1"]
+    actor: UUID
+    role: Literal["security_admin", "provisioning_admin", "support"]
+    issued: int
+    nonce: UUID
+    command: Change | Directory
+
+
+class Space(Wire):
+    organization_id: UUID
+    organization: str
+    id: UUID
+    name: str
+
+
+class Customer(Wire):
+    id: UUID
+    email: str
+    state: Literal["active", "pending", "expired", "suspended", "offboarded", "recovering"]
+    revision: int
+    spaces: list[Space]
+    expires: int | None
+
+
+class Page(Wire):
+    customers: list[Customer]
+    more: bool
+
+
+class Result(Wire):
+    operation: UUID
+    account: UUID
+    revision: int
+    workspace: UUID

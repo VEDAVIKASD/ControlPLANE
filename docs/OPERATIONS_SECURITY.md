@@ -1,3 +1,11 @@
+# Phase 5B · Local customer access boundary
+
+The [customer lifecycle contract and role matrix](CUSTOMER_LIFECYCLE.md) supersede the future-design section and limited-role equivalence below on this branch. Staff security administration remains restricted to security admins. Support has directory read access. Provisioning admins can additionally create customers, organizations and workspaces. Viewers have no customer access. The authenticated staff API checks each requested action before signing and the separate customer service verifies it independently. The 14-file package contains the contract and client but no customer service implementation. No operator secret or customer database connection belongs in the staff environment.
+
+Phase 5A Gate B is deferred. The historical 12-file manifest and four hosted settings below apply only to Phase 5A. Do not deploy this branch using that procedure.
+
+---
+
 # Internal operations · Phase 5A Gate A
 
 ## Deployment boundary

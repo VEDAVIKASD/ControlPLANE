@@ -1,3 +1,9 @@
+# Acceptance status · Phase 5B local only
+
+Phase 5A Gate A is accepted. **Gate B is deferred by owner decision.** The hosted proposal below is preserved for the original Phase 5A commit. It does not authorize provisioning or deployment and does not describe the expanded Phase 5B package. Use [Phase 5B local reproduction](CUSTOMER_LIFECYCLE.md) for the disposable lab. Any combined hosted procedure requires new review.
+
+---
+
 # Operations acceptance · Gate A evidence and Gate B proposal
 
 14 December 2026. Gate A covers local engineering only. This document does not authorize deployment, administrative provisioning or configuration changes.

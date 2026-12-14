@@ -9,6 +9,8 @@ class Account(Base):
     __tablename__ = "platform_accounts"
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     email: Mapped[str] = mapped_column(String(254), unique=True)
+    lifecycle: Mapped[str] = mapped_column(String(16), server_default="active")
+    revision: Mapped[int] = mapped_column(server_default="1")
     password_hash: Mapped[str] = mapped_column(Text)
     recovery_hash: Mapped[str] = mapped_column(String(64), unique=True)
 
@@ -87,3 +89,24 @@ class GovernanceRevision(Base):
     actor: Mapped[str] = mapped_column(ForeignKey("platform_accounts.id"))
     approved_at: Mapped[int] = mapped_column(BigInteger)
     settings: Mapped[dict] = mapped_column(JSON)
+
+
+class LifecycleEvent(Base):
+    """Append-only customer command receipts. Never store activation material."""
+    __tablename__ = "platform_lifecycle_events"
+    operation: Mapped[str] = mapped_column(String(36), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    ticket_fingerprint: Mapped[str | None] = mapped_column(String(64), unique=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("platform_accounts.id"))
+    actor: Mapped[str] = mapped_column(String(36))
+    action: Mapped[str] = mapped_column(String(24))
+    reference: Mapped[str] = mapped_column(String(24))
+    recorded: Mapped[int] = mapped_column(BigInteger)
+    revision: Mapped[int]
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("platform_workspaces.id"))
+
+
+class ServiceNonce(Base):
+    __tablename__ = "platform_lifecycle_nonces"
+    nonce: Mapped[str] = mapped_column(String(36), primary_key=True)
+    expires: Mapped[int] = mapped_column(BigInteger)

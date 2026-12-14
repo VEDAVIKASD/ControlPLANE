@@ -57,6 +57,7 @@ def configuration():
                 "PGOPTIONS",
                 "PGHOSTADDR",
                 "OPS_OPERATOR_URL",
+                "LIFECYCLE_LOCAL_DB",
                 "GATEWAY_INTERNAL_URL",
                 "CONSOLE_INTERNAL_URL",
             }

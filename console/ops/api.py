@@ -17,12 +17,16 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from starlette.routing import Match
 
+from console.lifecycle_contract import Change as CustomerChange
+from console.lifecycle_contract import Directory, permitted
+
 from . import core as c
+from . import lifecycle
 
 COOKIE = "__Host-cp_ops"
 PASSWORD = PasswordHasher()
 PUBLIC = {"login", "begin", "finish"}
-MEMBER = {"me", "logout", "end_session"}
+MEMBER = {"customers", "customer_change", "me", "logout", "end_session"}
 SECURITY = {"directory", "invite", "change", "history"}
 
 
@@ -37,6 +41,20 @@ def denied(status=401):
     )
 
 
+async def active_staff(db, request):
+    user = await db.fetchrow(
+        """SELECT s.id sid,u.id,u.email,u.role,u.revision
+        FROM ops.sessions s JOIN ops.staff u ON u.id=s.staff_id
+        WHERE s.digest=$1 AND u.state='active' AND s.touched>$2 AND s.issued>$3""",
+        c.digest(request.cookies.get(COOKIE, "")),
+        c.now() - c.IDLE,
+        c.now() - c.LIFE,
+    )
+    if not user:
+        raise HTTPException(401, "Staff sign-in required.")
+    return user
+
+
 async def boundary(request: Request):
     name = request.scope["route"].name
     if name not in PUBLIC | MEMBER | SECURITY:
@@ -44,21 +62,39 @@ async def boundary(request: Request):
     forbidden = False
     db = await c.connect()
     try:
+        # Persist a signed-command intent before dispatch. Recheck the session under
+        # the same staff lock afterwards, including any intervening role change.
+        if name in {"customers", "customer_change"}:
+            async with c.transaction(db):
+                actor = await active_staff(db, request)
+                try:
+                    model = Directory if name == "customers" else CustomerChange
+                    cmd = model.model_validate_json(await request.body())
+                except ValueError:
+                    raise HTTPException(422, "Invalid lifecycle request.") from None
+                request.state.command = cmd
+                forbidden = not permitted(actor["role"], cmd.action)
+                await c.audit(
+                    db,
+                    actor["id"],
+                    ("access_denied." if forbidden else "intent.") + cmd.action,
+                    getattr(cmd, "operation", ""),
+                    getattr(cmd, "reference", ""),
+                )
+            if forbidden:
+                raise HTTPException(403, "Restricted customer action.")
         async with c.transaction(db):
             request.state.db = db
             if name not in PUBLIC:
-                digest = c.digest(request.cookies.get(COOKIE, ""))
-                user = await db.fetchrow(
-                    """SELECT s.id sid,u.id,u.email,u.role,u.revision
-                    FROM ops.sessions s JOIN ops.staff u ON u.id=s.staff_id
-                    WHERE s.digest=$1 AND u.state='active' AND s.touched>$2 AND s.issued>$3""",
-                    digest,
-                    c.now() - c.IDLE,
-                    c.now() - c.LIFE,
-                )
-                if not user:
-                    raise HTTPException(401, "Staff sign-in required.")
-                if name in SECURITY and user["role"] != c.ADMIN:
+                user = await active_staff(db, request)
+                if (name in SECURITY and user["role"] != c.ADMIN) or (
+                    name in {"customers", "customer_change"}
+                    and (
+                        user["sid"] != actor["sid"]
+                        or user["role"] != actor["role"]
+                        or not permitted(user["role"], cmd.action)
+                    )
+                ):
                     await c.audit(db, user["id"], "access_denied." + name)
                     forbidden = True
                 else:
@@ -361,3 +397,47 @@ async def operations_response(request, call_next):
         return await call_next(request)
     except Exception:  # noqa: BLE001 - suppress database and cryptographic failure details
         return JSONResponse({"detail": "Staff service unavailable."}, 503)
+
+
+async def dispatch(request):
+    cmd = request.state.command
+    actor = request.state.user
+    subject = str(getattr(cmd, "operation", ""))
+    reason = getattr(cmd, "reference", "")
+    if isinstance(cmd, CustomerChange):
+        reason = cmd.reason + " " + reason + " " + str(cmd.account or "new")
+    try:
+        result = await lifecycle.send(actor, cmd)
+    except Exception:  # noqa: BLE001 - keep transport and validation errors private
+        await c.audit(request.state.db, actor["id"], "unknown." + cmd.action, subject, reason)
+        return JSONResponse({"detail": "Check history before retrying."}, 503)
+    if result is None:
+        await c.audit(request.state.db, actor["id"], "conflict." + cmd.action, subject, reason)
+        return JSONResponse({"detail": "Refresh customer state."}, 409)
+    if isinstance(cmd, CustomerChange) and not cmd.account:
+        reason = reason.removesuffix("new") + str(result.account)
+    # Reconciliation retries record a new attempt but only one confirmed mutation.
+    replay = isinstance(cmd, CustomerChange) and await request.state.db.fetchval(
+        "SELECT EXISTS(SELECT FROM ops.audit WHERE subject=$1 AND action=$2 AND actor=$3)",
+        subject,
+        "customer." + cmd.action,
+        str(actor["id"]),
+    )
+    await c.audit(
+        request.state.db,
+        actor["id"],
+        ("reconciled." if replay else "customer.") + cmd.action,
+        subject,
+        reason,
+    )
+    return result
+
+
+@router.post("/customers/search")
+async def customers(request: Request):
+    return await dispatch(request)
+
+
+@router.post("/customers/change")
+async def customer_change(request: Request):
+    return await dispatch(request)

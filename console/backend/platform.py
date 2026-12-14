@@ -234,7 +234,7 @@ async def reissue(data: ActivationTarget, session: Session, actor: Annotated[str
     expires = int(time.time()) + 86400
     try:
         pending = await session.scalar(update(Activation).where(
-            Activation.account_id == select(Account.id).where(Account.email == email).scalar_subquery()
+            Activation.account_id == select(Account.id).where(Account.email == email, Account.lifecycle == "active", Account.revision == 1).scalar_subquery()
         ).values(digest=digest(token) if token else data.activation_digest,
                  expires_at=expires).returning(Activation))
         if not pending:
@@ -256,14 +256,18 @@ async def activate(data: Activate, request: Request, session: Session):
     denied = HTTPException(401, "Invalid or expired activation details.")
     if not re.fullmatch(r"[A-Za-z0-9_-]{43}", code):
         raise denied
+    target = await session.scalar(select(Account.id).where(
+        Account.email == email, Account.lifecycle.in_(["active", "pending", "recovering"])).with_for_update())
+    if not target:
+        raise denied
     pending = await session.scalar(delete(Activation).where(
         Activation.digest == digest(code), Activation.expires_at > int(time.time()),
-        Activation.account_id == select(Account.id).where(Account.email == email).scalar_subquery()
+        Activation.account_id == target
     ).returning(Activation))
     if not pending:
         raise denied
     recovery = secrets.token_urlsafe(32)
-    await session.execute(update(Account).where(Account.id == pending.account_id).values(
+    await session.execute(update(Account).where(Account.id == pending.account_id).values(lifecycle="active", revision=Account.revision + 1,
         password_hash=await run_in_threadpool(hasher.hash, password), recovery_hash=digest(recovery)))
     await onboarding_event(session, pending.account_id, pending.workspace_id, "activation", pending.account_id)
     await session.commit()
@@ -282,7 +286,7 @@ async def login(data: Login, request: Request, response: Response, session: Sess
         raise HTTPException(401, "Invalid sign-in details.")
     # Lock and recheck the hash so recovery cannot race session creation.
     current = await session.get(Account, account.id, populate_existing=True, with_for_update=True)
-    if current is None or current.password_hash != encoded:
+    if current is None or current.lifecycle != "active" or current.password_hash != encoded:
         raise HTTPException(401, "Invalid sign-in details.")
     await issue_session(session, request, response, current.id)
     return {"email": email}
@@ -312,8 +316,8 @@ async def recover(data: Recovery, request: Request, session: Session):
     code = data.recovery_code.get_secret_value()
     replacement = secrets.token_urlsafe(32)
     account = await session.scalar(
-        update(Account).where(Account.email == email, Account.recovery_hash == digest(code))
-        .values(password_hash=await run_in_threadpool(hasher.hash, password), recovery_hash=digest(replacement))
+        update(Account).where(Account.email == email, Account.lifecycle == "active", Account.recovery_hash == digest(code))
+        .values(revision=Account.revision + 1, password_hash=await run_in_threadpool(hasher.hash, password), recovery_hash=digest(replacement))
         .returning(Account.id)
     )
     if not account:
@@ -336,7 +340,8 @@ async def list_workspaces(session: Session, account: User):
         select(Workspace, Membership.role, Organization.name)
         .join(Membership, Membership.workspace_id == Workspace.id)
         .join(Organization, Workspace.organization_id == Organization.id)
-        .where(Membership.account_id == account).order_by(Organization.name, Workspace.name)
+        .where(Membership.account_id == account, Organization.owner_id.in_(
+            select(Account.id).where(Account.lifecycle == "active"))).order_by(Organization.name, Workspace.name)
     )
     return [{"id": ws.id, "name": ws.name, "policy": ws.policy, "role": role,
              "organization_id": ws.organization_id, "organization": org} for ws, role, org in rows]

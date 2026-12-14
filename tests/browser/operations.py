@@ -3,7 +3,7 @@
 import os
 import secrets
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,12 +15,15 @@ import zxingcpp
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
+from tests.browser.lifecycle_flow import exercise
+from tests.lifecycle_lab import service
 from tests.ops_lab import ADMIN, ORIGIN, lab
 
 with (
     TemporaryDirectory() as tmp,
     pytest.MonkeyPatch.context() as mp,
     contextmanager(lab)(Path(tmp), mp) as env,
+    service(mp, env) if os.getenv("LIFECYCLE_BROWSER") == "1" else nullcontext() as live,
 ):
     password = secrets.token_urlsafe(24)
     with sync_playwright() as playwright, ThreadPoolExecutor(1) as worker:
@@ -110,6 +113,8 @@ with (
             return secret
 
         secret = activate(None)
+        if live:
+            exercise(browser, p, button, check, live)
         button("Staff access").click()
         check("Staff access")
         p.get_by_label("Work email").fill("viewer@example.test")
@@ -145,6 +150,7 @@ with (
         button("Sign out").click()
         button("Use activation or recovery code").click()
         activate(ticket)
+        assert not button("Customers").count()
         assert not button("Staff access").count() and not button("Audit explorer").count()
         button("Sign out").click()
         button("Sign in").wait_for()

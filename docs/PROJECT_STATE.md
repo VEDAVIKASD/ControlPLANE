@@ -1,3 +1,11 @@
+# Phase 5B · Customer lifecycle · Local review
+
+The owner accepted Phase 5A Gate A at `6d166ac4cc3128df34c8a19c7020505d10a7a04f` and deferred Gate B. Phase 5B now stacks on `feature/internal-operations` in `feature/customer-lifecycle`. Keep both branches unmerged with automatic deployment disabled. No hosted acceptance, provisioning, billing or production changes.
+
+The standalone staff application now manages customer onboarding, organizations, workspaces and access through a signed local customer service. See [workflow, role matrix and local reproduction](CUSTOMER_LIFECYCLE.md) and [local QA](QA_REPORT.md). The earlier instructions to pause Phase 5B are historical. Combined hosting requires separate review and authorization.
+
+---
+
 # Phase 5A · Gate A complete locally · 14 December 2026
 
 Draft PR #10 on feature/internal-operations continues from 353e368ff911060d5d1738db23b0f34e0a069abd. The owner accepted Phase 4C and the initial local Phase 5A work. The standalone ASGI staff service and React build now replace the earlier combined staff routes. The customer Next application and customer API source match the Phase 4C corrective tree. No changes to the accepted hosted Preview or existing infrastructure.
