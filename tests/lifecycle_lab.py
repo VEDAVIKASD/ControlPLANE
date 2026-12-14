@@ -36,6 +36,7 @@ def service(mp, staff):
     name = "customer_test_" + suffix
     role = "lifecycle_" + suffix
     web = "web_" + suffix
+    verify_pw = secrets.token_urlsafe(32)
     web_pw = secrets.token_urlsafe(32)
     password = secrets.token_urlsafe(32)
     root = Path(os.environ["OPS_TEST_PG_PASSWORD_FILE"]).read_text().strip()
@@ -60,10 +61,15 @@ def service(mp, staff):
             REVOKE CREATE ON SCHEMA public FROM PUBLIC""")
         for file in [
             Path("ledger/schema.sql"),
-            *sorted(Path("ledger/migrations").glob("00[1-4]*sql")),
+            *sorted(Path("ledger/migrations").glob("00[1-5]*sql")),
         ]:
             await sql(file.read_text())
-        await sql(f"""GRANT SELECT(id,email,revision,lifecycle), INSERT, UPDATE(revision,lifecycle,password_hash,recovery_hash) ON platform_accounts TO {role};
+        await sql(f"""GRANT SELECT ON cp_workspace_status,cp_request_metrics,cp_ledger_health,cp_integrity_checks TO {role};
+        CREATE ROLE verifier_{suffix} LOGIN PASSWORD '{verify_pw}';
+        GRANT CONNECT ON DATABASE {name} TO verifier_{suffix};
+        GRANT SELECT ON audit_events TO verifier_{suffix};
+        GRANT INSERT(events,valid_chain,samples,matched) ON cp_integrity_checks TO verifier_{suffix};
+        GRANT SELECT(id,email,revision,lifecycle), INSERT, UPDATE(revision,lifecycle,password_hash,recovery_hash) ON platform_accounts TO {role};
         GRANT SELECT,INSERT ON platform_organizations,platform_lifecycle_events TO {role};
         GRANT SELECT(id,name,organization_id),INSERT,UPDATE(provider_secret) ON platform_workspaces TO {role};
         GRANT SELECT,INSERT,DELETE ON platform_memberships,platform_lifecycle_nonces TO {role};
@@ -175,6 +181,7 @@ def service(mp, staff):
             with TestClient(customer, headers=CSRF) as client:
                 yield SimpleNamespace(
                     customer=client,
+                    verifier=get_sessionmaker(engine("verifier_" + suffix, verify_pw)),
                     app=customer,
                     private=private,
                     signing=signing,

@@ -114,6 +114,21 @@ with (
 
         secret = activate(None)
         if live:
+            p.get_by_role("heading", name="Platform operations").wait_for()
+            button("Incidents").click()
+            button("Open incident").click()
+            check("Confirm open")
+            p.get_by_label("Approval reference").fill("INC-12")
+            p.get_by_label("I confirm this action").check()
+            button("Confirm open").click()
+            button("gateway · manual").click()
+            for action in ("Acknowledge", "Resolve"):
+                button(action).click()
+                p.get_by_label("Approval reference").fill("INC-13")
+                p.get_by_label("I confirm this action").check()
+                button("Confirm " + action.lower()).click()
+            p.get_by_text("gateway · resolved", exact=True).wait_for()
+            check("Incident register")
             exercise(browser, p, button, check, live)
         button("Staff access").click()
         check("Staff access")

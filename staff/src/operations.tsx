@@ -1,9 +1,11 @@
+import { Monitor, Incidents } from "./monitoring";
 import { Customers, type Page } from "./customers";
 import { QRCodeSVG } from "qrcode.react";
 
 import { useEffect, useRef, useState, FormEvent } from "react";
 import {
   Building2,
+  AlertTriangle,
   ShieldCheck,
   LayoutDashboard,
   Users,
@@ -50,6 +52,7 @@ const tabs = [
   ["Audit explorer", ScrollText],
   ["Account", KeyRound],
   ["Customers", Building2],
+  ["Incidents", AlertTriangle],
 ] as const;
 const date = (n: number) => new Date(n * 1000).toLocaleString();
 const options = Object.entries(roles).map(([value, name]) => (
@@ -245,6 +248,7 @@ export default function Operations() {
     const u = await api<User>("me");
     identify(u);
     setCustomers(undefined);
+    if (index === 0 || index === 5) bump((n) => n + 1);
     if (index === 4) {
       setCustomers(
         await api<Page>("customers/search", { action: "directory" }),
@@ -506,6 +510,7 @@ export default function Operations() {
               ([label, Icon], i) =>
                 (admin ||
                   i === 0 ||
+                  i === 5 ||
                   i === 3 ||
                   (i === 4 && user.role !== "viewer")) && (
                   <button
@@ -531,8 +536,16 @@ export default function Operations() {
               </button>
             </div>
             {alerts}
+            {page === 5 && <Incidents key={refresh} api={api} admin={admin} />}
             {page === 0 && (
               <>
+                <Monitor key={"platform" + refresh} api={api} />
+                <Incidents
+                  key={"recent" + refresh}
+                  api={api}
+                  admin={admin}
+                  summary
+                />
                 <section className="box">
                   <h2>
                     <ShieldCheck />

@@ -25,6 +25,7 @@ def stage(out):
         "preflight.py",
         "standalone.py",
         "lifecycle.py",
+        "incidents.py",
     ):
         shutil.copyfile(HERE.parent / "console" / "ops" / name, runtime / name)
     (out / "ui" / "assets").mkdir(parents=True)

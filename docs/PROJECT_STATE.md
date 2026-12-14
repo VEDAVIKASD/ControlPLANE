@@ -1,3 +1,15 @@
+# Phase 5C · Operational monitoring and management · Local implementation
+
+14 December 2026. Draft stack #9 → #10 → #11 → `feature/operational-monitoring`. PR #10 ends at `6d166ac4cc3128df34c8a19c7020505d10a7a04f`. The direct child and Phase 5C base is PR #11 at `ac8265c857b35e0dd5b8abc5ab0cd3b23e733b0c`. Both were unmerged drafts without formal GitHub reviews at inspection. Phase 5B is retained, including its local-only service guard.
+
+The standalone staff console now provides platform and workspace monitoring, a searchable incident register, confirmed threshold scans, and attributed acknowledgment and resolution. The customer service supplies scoped aggregates. Independent receipt and chain checks run on the customer side. See [operations monitoring](OPERATIONS_MONITORING.md) for measurement definitions, migration 005, roles and hosted gates. The new staged staff build has 15 files. The previously prepared Phase 5A artifact is unchanged.
+
+Phase 5A hosting eligibility and Phase 5B deployment remain deferred. There is no hosted Phase 5C endpoint. No infrastructure, credential or customer data changes were made.
+
+Separate frontend defect FE-HOTSPOTS: React/Drei nested root teardown on landing-page scroll. The existing local rehearsal fix `f946821bfd311801630544bf46c3e51353bf031d` on `local/demo-readiness` keeps labels in the page React tree. Its two-file diff applies cleanly to this base. It remains separate and is not included in the operations stack.
+
+---
+
 # Phase 5B · Customer lifecycle · Local review
 
 The owner accepted Phase 5A Gate A at `6d166ac4cc3128df34c8a19c7020505d10a7a04f` and deferred Gate B. Phase 5B now stacks on `feature/internal-operations` in `feature/customer-lifecycle`. Keep both branches unmerged with automatic deployment disabled. No hosted acceptance, provisioning, billing or production changes.
