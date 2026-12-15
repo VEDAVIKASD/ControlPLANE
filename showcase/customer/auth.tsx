@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Layers } from "lucide-react";
 import { api, base } from "./client";
 import { useAction, CopyValue } from "./ui";
@@ -12,6 +12,33 @@ export default function Auth({
   const a = useAction(),
     [code, set] = useState(""),
     [query, Q] = useState(new URLSearchParams());
+  const ticket = useRef("");
+  const [digest, showDigest] = useState("");
+  async function generate() {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    const value = btoa(String.fromCharCode(...bytes))
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replaceAll("=", "");
+    const hash = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(value),
+    );
+    ticket.current = value;
+    showDigest(
+      Array.from(new Uint8Array(hash), (b) =>
+        b.toString(16).padStart(2, "0"),
+      ).join(""),
+    );
+  }
+  useEffect(() => {
+    if (!digest) return;
+    const timer = setTimeout(() => {
+      ticket.current = "";
+      showDigest("");
+    }, 900000);
+    return () => clearTimeout(timer);
+  }, [digest]);
   useEffect(() => Q(new URLSearchParams(location.search)), []);
   const title = {
     login: "Sign in",
@@ -38,15 +65,45 @@ export default function Auth({
             {query.has("expired") && (
               <p>Your session ended. Please sign in again.</p>
             )}
+            {mode === "activate" &&
+              (digest ? (
+                <section>
+                  <p>
+                    Share only this digest with your verified contact. Keep this
+                    tab open and wait for approval before setting your password.
+                    Private setup expires in 15 minutes.
+                  </p>
+                  <code>{digest}</code>
+                  <CopyValue value={digest} />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      ticket.current = "";
+                      showDigest("");
+                    }}
+                  >
+                    Cancel private setup
+                  </button>
+                </section>
+              ) : (
+                <button type="button" onClick={generate}>
+                  Generate private setup digest
+                </button>
+              ))}
             <form
               onSubmit={a.form(async (f) => {
+                if (mode === "activate" && ticket.current)
+                  f.set("activation_code", ticket.current);
                 const r = await api<{ recovery_code?: string }>(
                   base + "/" + mode,
                   "POST",
                   Object.fromEntries(f),
                 );
-                if (r.recovery_code) set(r.recovery_code);
-                else {
+                if (r.recovery_code) {
+                  ticket.current = "";
+                  showDigest("");
+                  set(r.recovery_code);
+                } else {
                   const next = query.get("next") || "";
                   location.replace(
                     /^\/console(\/[a-z-]+)?(\?.*)?$/.test(next)
@@ -65,7 +122,7 @@ export default function Auth({
                   autoComplete="username"
                 />
               </label>
-              {mode !== "login" && (
+              {mode !== "login" && !digest && (
                 <label>
                   {mode === "activate" ? "Activation" : "Recovery"} code
                   <input

@@ -9,12 +9,15 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import core, preflight
+from . import core, lifecycle, preflight
 from .api import operations_response, router
 
 
 async def check():
     preflight.configuration()
+    if "VERCEL_ENV" in os.environ or "VERCEL" in os.environ:
+        lifecycle.transport()
+        lifecycle.signer()
     db = await core.connect()
     try:
         await preflight.inspect(db)

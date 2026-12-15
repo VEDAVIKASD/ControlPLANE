@@ -15,7 +15,17 @@ def stage(out):
     runtime = out / "console" / "ops"
     runtime.mkdir(parents=True)
     (out / "console" / "__init__.py").touch()
-    for name in ("__init__.py", "api.py", "core.py", "preflight.py", "standalone.py"):
+    shutil.copyfile(
+        HERE.parent / "console" / "lifecycle_contract.py", out / "console" / "lifecycle_contract.py"
+    )
+    for name in (
+        "__init__.py",
+        "api.py",
+        "core.py",
+        "preflight.py",
+        "standalone.py",
+        "lifecycle.py",
+    ):
         shutil.copyfile(HERE.parent / "console" / "ops" / name, runtime / name)
     (out / "ui" / "assets").mkdir(parents=True)
     shutil.copyfile(HERE / "dist" / "index.html", out / "ui" / "index.html")

@@ -1,7 +1,9 @@
+import { Customers, type Page } from "./customers";
 import { QRCodeSVG } from "qrcode.react";
 
 import { useEffect, useRef, useState, FormEvent } from "react";
 import {
+  Building2,
   ShieldCheck,
   LayoutDashboard,
   Users,
@@ -48,6 +50,7 @@ const tabs = [
   ["Staff access", Users],
   ["Audit explorer", ScrollText],
   ["Account", KeyRound],
+  ["Customers", Building2],
 ] as const;
 const date = (n: number) => new Date(n * 1000).toLocaleString();
 const options = Object.entries(roles).map(([value, name]) => (
@@ -92,6 +95,8 @@ export default function Operations() {
     [search, filter] = useState(""),
     [task, ask] = useState<Task>(),
     [ticket, deliver] = useState("");
+  const [customers, setCustomers] = useState<Page>(),
+    [refresh, bump] = useState(0);
   const localCode = useRef("");
   const [digest, setDigest] = useState("");
   function discard() {
@@ -123,6 +128,7 @@ export default function Operations() {
     epoch.current++;
     discard();
     identify(null);
+    setCustomers(undefined);
     directory([]);
     history([]);
     select(undefined);
@@ -162,6 +168,7 @@ export default function Operations() {
             403: "Access denied.",
             409: "State changed or action unavailable. Refresh and check the account.",
             422: "Check the required fields.",
+            503: "Service unavailable. Check action history before retrying.",
             429: "Too many attempts. Wait five minutes.",
           } as Record<number, string>
         )[r.status] || "Staff service unavailable.",
@@ -170,7 +177,7 @@ export default function Operations() {
     return data;
   }
   const qaAccount = user &&
-    location.origin === "https://cp-ops-git-qa-staff-retirement-tle-error.vercel.app" &&
+    location.origin === "https://cp-ops-git-feature-customer-lifecycle-tle-error.vercel.app" &&
     ((user.role === "viewer" && user.email === "qa-5a-viewer-1215@example.invalid") ||
       (user.role === "support" && user.email === "qa-5a-support-1215b@example.invalid") ||
       (user.role === "provisioning_admin" && user.email === "qa-5a-provisioning-1215b@example.invalid"));
@@ -295,6 +302,13 @@ export default function Operations() {
   async function load(index: number) {
     const u = await api<User>("me");
     identify(u);
+    setCustomers(undefined);
+    if (index === 4) {
+      setCustomers(
+        await api<Page>("customers/search", { action: "directory" }),
+      );
+      bump((n) => n + 1);
+    }
     if (index === 1) directory(await api<Staff[]>("staff"));
     if (index === 2) history(await api<Entry[]>("audit"));
     filter("");
@@ -548,7 +562,10 @@ export default function Operations() {
           <nav aria-label="Staff navigation">
             {tabs.map(
               ([label, Icon], i) =>
-                (admin || i === 0 || i === 3) && (
+                (admin ||
+                  i === 0 ||
+                  i === 3 ||
+                  (i === 4 && user.role !== "viewer")) && (
                   <button
                     key={label}
                     aria-current={page === i ? "page" : undefined}
@@ -615,6 +632,24 @@ export default function Operations() {
                   </section>
                 </div>
               </>
+            )}
+            {page === 4 && customers && user.role !== "viewer" && (
+              <Customers
+                key={refresh}
+                role={user.role}
+                busy={busy}
+                page={customers}
+                setPage={setCustomers}
+                api={api}
+                run={run}
+                notify={notify}
+                history={(id) =>
+                  run(async () => {
+                    await load(2);
+                    filter(id);
+                  })
+                }
+              />
             )}
             {page === 1 && admin && (
               <>

@@ -1,3 +1,17 @@
+# 15 December 2026 · Phase 5B Preview preparation
+
+[Hosted activation gates, deployment isolation, custody and rollback](LIFECYCLE_PREVIEW.md) supersede earlier local-only and deferred-hosting instructions below. Phase 5A is hosted at 6711729 with synthetic write restrictions still pending. PR #11 incorporates that source through 108d444. The reported cb8d830 object was unavailable locally and on GitHub. The transport changes were reconstructed in 7bf02f7 (local build b2ac37d, identical Git tree). No new hosted service, migration, staff account or customer writes authorized by this document. No 5B hosted acceptance.
+
+---
+
+# Phase 5B · Customer lifecycle · Local review
+
+The owner accepted Phase 5A Gate A at `6d166ac4cc3128df34c8a19c7020505d10a7a04f` and deferred Gate B. Phase 5B now stacks on `feature/internal-operations` in `feature/customer-lifecycle`. Keep both branches unmerged with automatic deployment disabled. No hosted acceptance, provisioning, billing or production changes.
+
+The standalone staff application now manages customer onboarding, organizations, workspaces and access through a signed local customer service. See [workflow, role matrix and local reproduction](CUSTOMER_LIFECYCLE.md) and [local QA](QA_REPORT.md). The earlier instructions to pause Phase 5B are historical. Combined hosting requires separate review and authorization.
+
+---
+
 # Phase 5A · Gate A complete locally · 14 December 2026
 
 Draft PR #10 on feature/internal-operations continues from 353e368ff911060d5d1738db23b0f34e0a069abd. The owner accepted Phase 4C and the initial local Phase 5A work. The standalone ASGI staff service and React build now replace the earlier combined staff routes. The customer Next application and customer API source match the Phase 4C corrective tree. No changes to the accepted hosted Preview or existing infrastructure.

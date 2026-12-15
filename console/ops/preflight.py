@@ -1,4 +1,4 @@
-"""Isolated Phase 5A target. Any target change requires review and a new build."""
+"""Isolated Phase 5B staff target. Any target change requires review and a new build."""
 
 import base64
 import hashlib
@@ -10,14 +10,15 @@ from urllib.parse import urlsplit
 import certifi
 from cryptography.fernet import Fernet
 
+from console.lifecycle_contract import BRANCH
+from console.lifecycle_contract import STAFF as ORIGIN
+
 HOST = "ep-dry-meadow-aqe53e4h.c-8.us-east-1.aws.neon.tech"
 PORT = 5432
 DATABASE = "controlplane_internal_operations"
 ROLE = "cp_ops_preview"
 OWNER = "cp_ops_owner"
 OPERATOR = "cp_ops_operator"
-ORIGIN = "https://cp-ops-git-qa-staff-retirement-tle-error.vercel.app"
-BRANCH = "qa/staff-retirement"
 
 
 def require(ok):
@@ -57,6 +58,7 @@ def configuration():
                 "PGOPTIONS",
                 "PGHOSTADDR",
                 "OPS_OPERATOR_URL",
+                "LIFECYCLE_LOCAL_DB",
                 "GATEWAY_INTERNAL_URL",
                 "CONSOLE_INTERNAL_URL",
             }
@@ -126,14 +128,14 @@ async def inspect(db):
           AND NOT EXISTS(SELECT FROM pg_auth_members WHERE member=r.oid)
           AND NOT EXISTS(SELECT FROM pg_namespace WHERE has_schema_privilege(oid,'CREATE'))
           AND NOT has_database_privilege(current_database(),'CREATE,TEMP')
-          AND NOT EXISTS(SELECT FROM pg_database WHERE datname='controlplane_governance_activation'
+          AND NOT EXISTS(SELECT FROM pg_database WHERE datname IN ('controlplane_governance_activation','controlplane_lifecycle_qa')
                          AND has_database_privilege(oid,'CONNECT'))
           AND EXISTS(SELECT FROM pg_roles WHERE rolname=$3 AND NOT rolcanlogin
                      AND NOT (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
           AND EXISTS(SELECT FROM pg_database d WHERE datname=$1 AND pg_get_userbyid(datdba)=$3
                      AND NOT EXISTS (SELECT FROM aclexplode(coalesce(d.datacl,acldefault('d',d.datdba)))
                                      WHERE grantee=0 OR (grantee=r.oid AND is_grantable)))
-          AND NOT EXISTS(SELECT FROM pg_roles WHERE rolname='cp_governance_preview'
+          AND NOT EXISTS(SELECT FROM pg_roles WHERE rolname IN ('cp_governance_preview','cp_lifecycle_preview','cp_lifecycle_web')
                       AND has_database_privilege(oid,current_database(),'CONNECT'))
           AND EXISTS(SELECT FROM pg_namespace WHERE nspname='ops' AND pg_get_userbyid(nspowner)=$3
                      AND has_schema_privilege(oid,'USAGE')

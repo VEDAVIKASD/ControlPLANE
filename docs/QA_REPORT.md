@@ -1,3 +1,39 @@
+# 15 December 2026 · Phase 5B Preview preparation
+
+[Hosted activation gates, deployment isolation, custody and rollback](LIFECYCLE_PREVIEW.md) supersede earlier local-only and deferred-hosting instructions below. Phase 5A is hosted at 6711729 with synthetic write restrictions still pending. PR #11 incorporates that source through 108d444. The reported cb8d830 object was unavailable locally and on GitHub. The transport changes were reconstructed in 7bf02f7 (local build b2ac37d, identical Git tree). No new hosted service, migration, staff account or customer writes authorized by this document. No 5B hosted acceptance.
+
+## Candidate evidence at b2ac37d
+
+- Full Python suite on disposable PostgreSQL 17.12 with SCRAM, verified local TLS and migrations through 004 passed 428 tests in 107.88 seconds with two dependency warnings. This includes 13 staff database cases, ten lifecycle database cases and 17 Preview configuration and packaging tests.
+- Tested signature tampering, destination drift, missing and duplicate identity headers, no redirect following, role and tenant denials, stale revisions, replay, concurrent writes, lost replies, effective grant drift and late audit failure rollback. The isolated process smoke test uses synthetic configuration. Real platform OIDC issuance and proxy behavior remain outstanding.
+- Staff TypeScript and Vite build passed. Two-context Chromium workflow passed through local intercepted ASGI routes and a separate TLS lifecycle process. Selected staff screens passed the existing axe checks in both themes and width checks at 320, 390, 768, 1024 and 1440 pixels. Five Node verification tests passed. Targeted Ruff checks passed for lifecycle, staff and test modules. Existing lint debt remains in console/backend/main.py.
+- Both credential-free packages were compared byte-for-byte to staged files. Staff ZIP SHA-256 1f1b9005b408bc9bb2c0bc1db227fa899cb1121da7ce97b517199886d1fbcbeb (14 files). Service ZIP SHA-256 b79904acc26eaeb8116694f305e4c4bc916f177755c1db332c7b7c32a1964143 (12 files). Migration SQL and operator are excluded.
+- No new hosted mutation, paid inference or customer data was used for these tests. Historical 5A and earlier figures below describe different builds.
+
+---
+
+# Phase 5B · Local lifecycle validation
+
+14 December 2026 · Stacked on the accepted Phase 5A commit. Hosted acceptance remains deferred. See [reproduction and security boundaries](CUSTOMER_LIFECYCLE.md).
+
+| Check | Observed result |
+|---|---|
+| Python | 410 passed with no skips, including 13 existing staff PostgreSQL cases and nine new lifecycle cases. Two reported deprecation warnings from the test stack |
+| Database | Disposable PostgreSQL 19, SCRAM and verified TLS. Independent staff and customer databases, distinct staff, web and lifecycle roles. Migration 004 exercised on top of the base customer schema and 001–003 |
+| Private service | Separate loopback HTTPS process with a fresh signing identity per fixture. Wrong signing key, reused MFA key, wrong CA, forbidden port, altered envelope, wrong audience, expiry, nonce replay, browser credentials and extra fields rejected |
+| Authorization | Viewer denied, support read-only, provisioning role restricted, forged organization rejected. Owner suspension denied collaborators and invalidated keys. Independent workspace access survived. Offboarded access stayed closed |
+| Recovery and concurrency | Activation replacement, expiry, replay, concurrent revisions, verified recovery, old credential invalidation and terminal transitions passed |
+| Audit | Staff and customer hash chains recomputed. Removing customer audit INSERT rolled back provisioning. A simulated lost reply followed by an identical retry produced one committed customer event |
+| Staff browser | Existing MFA, account and RBAC flows passed. Two independent Chromium contexts exercised digest handoff, activation, organization and workspace creation, suspension, reactivation, recovery, offboarding and history. Selected staff views passed the existing axe checks and five viewport widths in both themes |
+| Customer browser | Existing local Next regression passed including viewer restrictions, workspace isolation, consent, failure and session handling. Mocked inference only |
+| Packaging | Clean interpreter with pinned staff requirements passed the isolated 14-file artifact test and pip check. No SQLAlchemy, gateway, ledger or customer application imports in the staged process |
+| Frontends | Both Vite builds, Next production build and typecheck passed. Five Node tests passed. npm audit reported zero known vulnerabilities across the three trees |
+| Static and offline | Ruff passed on changed Python files. Git whitespace checks passed. Frozen replay reported zero errors on 255 development and 85 holdout cases |
+
+Browser tests use intercepted requests to local FastAPI apps, a real local Next server and a separate TLS lifecycle service. Only synthetic identities and disposable keys were used. No live provider traffic or hosted infrastructure changes. The human identity check is attested, external audit anchoring is pending, and a missing remote reply requires reconciliation. This evidence cannot establish hosted proxy behavior or personal administrator enrollment.
+
+---
+
 # Phase 5A Gate A
 
 14 December 2026 · Offline and local engineering only. The [standalone package](OPERATIONS_ACCEPTANCE.md) supersedes the earlier combined service design.

@@ -9,6 +9,7 @@ import ssl
 from sqlalchemy import text
 
 from gateway import governance_preflight as activation
+from gateway import lifecycle_preflight as lifecycle
 from gateway.platform_access import enabled, provider_fernet
 
 DATABASE = "controlplane_customer_console_ux"
@@ -31,7 +32,7 @@ CHECK = text("""
 
 
 def applies(url):
-    return activation.applies(url) or os.getenv("VERCEL_ENV") == "preview" and (
+    return lifecycle.applies(url) or activation.applies(url) or os.getenv("VERCEL_ENV") == "preview" and (
         os.getenv("VERCEL_GIT_COMMIT_REF") == BRANCH or url.database == DATABASE
     )
 
@@ -56,6 +57,10 @@ async def check_preview(engine):
     governance = activation.applies(url)
     target = (activation.DATABASE, activation.ROLE) if governance else (DATABASE, ROLE)
     label = "Governance" if governance else "UX"
+    customer = lifecycle.applies(url)
+    if customer:
+        label = "Lifecycle"
+        target = (lifecycle.DATABASE, lifecycle.ROLE)
     stage = "configuration"
     try:
         if not (
@@ -67,6 +72,8 @@ async def check_preview(engine):
             raise ValueError
         if governance:
             activation.validate(url)
+        if customer:
+            lifecycle.validate(url)
         provider_fernet()
         stage = "connection"
         async with asyncio.timeout(15), engine.connect() as conn:
@@ -77,13 +84,17 @@ async def check_preview(engine):
             stage = "identity_and_grants"
             if await conn.scalar(CHECK, {"db": target[0], "role": target[1]}) is not True:
                 raise ValueError
-            if governance:
+            if governance or customer:
                 stage = "migration_003"
                 if await conn.scalar(activation.MIGRATION) is not True:
                     raise ValueError
                 stage = "restricted_grants"
                 if await conn.scalar(activation.RESTRICTIONS) is not True:
                     raise ValueError
+                if customer:
+                    stage = "migration_004"
+                    if await conn.scalar(lifecycle.CHECK) is not True:
+                        raise ValueError
     except Exception as exc:  # noqa: BLE001 - never log raw driver messages
         if governance and stage == "connection":
             error = getattr(exc, "orig", exc)

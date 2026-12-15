@@ -8,7 +8,14 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from ledger.platform_models import BrowserSession, Membership, Workspace, WorkspaceKey
+from ledger.platform_models import (
+    Account,
+    BrowserSession,
+    Membership,
+    Organization,
+    Workspace,
+    WorkspaceKey,
+)
 
 SESSION_COOKIE = "cp_platform_session"
 KEY_PREFIX = "cp_live_"
@@ -55,10 +62,21 @@ async def session_account(session, request):
     record = await session.get(BrowserSession, digest(token))
     if not record or record.expires_at <= time.time():
         raise HTTPException(401, "Sign in to continue.")
+    stmt = select(Account.id).where(Account.id == record.account_id, Account.lifecycle == "active")
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        stmt = stmt.with_for_update(read=True)
+    if not await session.scalar(stmt):
+        raise HTTPException(401, "Sign in to continue.")
     return record.account_id
 
 
 async def membership(session, account, tenant, roles=None, *, lock=False):
+    # Freeze owned workspaces for all collaborators. Serialize new credentials with suspension.
+    owner = (select(Account.id).join(Organization, Organization.owner_id == Account.id)
+             .join(Workspace, Workspace.organization_id == Organization.id)
+             .where(Workspace.id == workspace_id(tenant), Account.lifecycle == "active"))
+    if not await session.scalar(owner.with_for_update(read=True, of=Account)):
+        raise HTTPException(403, "Workspace access denied.")
     row = await session.get(Membership, (workspace_id(tenant), account), with_for_update=lock)
     if not row or (roles is not None and row.role not in roles):
         raise HTTPException(403, "Workspace access denied.")
@@ -73,7 +91,10 @@ async def key_workspace(session, token, scope):
         .join(WorkspaceKey, WorkspaceKey.workspace_id == Workspace.id)
         .join(Membership, (Membership.workspace_id == Workspace.id)
               & (Membership.account_id == WorkspaceKey.creator_id))
-        .where(WorkspaceKey.digest == digest(token), WorkspaceKey.revoked.is_(False),
+        .join(Organization, Workspace.organization_id == Organization.id)
+        .where(Organization.owner_id.in_(select(Account.id).where(Account.lifecycle == "active")),
+               WorkspaceKey.creator_id.in_(select(Account.id).where(Account.lifecycle == "active")),
+               WorkspaceKey.digest == digest(token), WorkspaceKey.revoked.is_(False),
                WorkspaceKey.scope == scope, Membership.role.in_(BUILDERS))
     )
     workspace = await session.scalar(stmt)
