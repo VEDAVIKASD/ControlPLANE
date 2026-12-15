@@ -86,7 +86,7 @@ def service(mp, staff):
         GRANT SELECT,INSERT,UPDATE,DELETE ON platform_activations,platform_accounts,
         platform_organizations,platform_workspaces,platform_login_buckets,platform_memberships,
         platform_keys,platform_sessions,platform_invitations TO {web};
-        GRANT SELECT ON tenant_settings,workspace_governance TO {web};
+        GRANT SELECT ON cp_receipt_cutover,tenant_settings,workspace_governance TO {web};
         GRANT SELECT,INSERT ON audit_events,request_reservations,cp_signed_receipts TO {web};
         GRANT SELECT,INSERT,UPDATE(outcome,finished) ON cp_admissions TO {web};
         GRANT SELECT,INSERT,UPDATE(total) ON cp_failures TO {web};
@@ -189,6 +189,7 @@ def service(mp, staff):
             with TestClient(customer, headers=CSRF) as client:
                 yield SimpleNamespace(
                     customer=client,
+                    new_gateway_engine=lambda: engine(web, web_pw),
                     maintenance=get_sessionmaker(engine("cleanup_" + suffix, cleanup_pw)),
                     verifier=get_sessionmaker(engine("verifier_" + suffix, verify_pw)),
                     app=customer,

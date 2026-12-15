@@ -137,6 +137,20 @@ async def ready(sessions):
             return False
         return await db.scalar(
             text("""SELECT NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls OR rolreplication)
+        AND current_setting('transaction_isolation')='read committed'
+        AND NOT has_database_privilege(current_database(),'CREATE,TEMP')
+        AND (SELECT count(*)=1 FROM cp_receipt_cutover)
+        AND NOT has_table_privilege('cp_receipt_cutover','DELETE,TRUNCATE,TRIGGER')
+        AND NOT has_any_column_privilege('cp_receipt_cutover','INSERT,UPDATE')
+        AND has_sequence_privilege('audit_events_id_seq','USAGE')
+        AND NOT EXISTS (SELECT FROM unnest(ARRAY['cp_admissions','cp_failures','cp_signed_receipts',
+          'audit_events','request_reservations']) t WHERE NOT has_table_privilege(t,'SELECT')
+          OR has_table_privilege(t,'DELETE,TRUNCATE,TRIGGER'))
+        AND NOT EXISTS (
+          SELECT FROM pg_attribute WHERE attnum>0 AND NOT attisdropped
+          AND ((attrelid='cp_admissions'::regclass AND attname NOT IN ('finished','outcome'))
+            OR (attrelid='cp_failures'::regclass AND attname<>'total'))
+          AND has_column_privilege(attrelid,attnum,'UPDATE'))
         AND NOT has_schema_privilege('public','CREATE')
         AND has_table_privilege('cp_admissions','INSERT') AND has_table_privilege('cp_admissions','SELECT')
         AND has_column_privilege('cp_admissions','finished','UPDATE') AND has_column_privilege('cp_admissions','outcome','UPDATE')

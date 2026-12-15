@@ -192,6 +192,20 @@ def test_gateway_postgres(live, monkeypatch):
         assert c.post(PATH, json=BODY).status_code == 503
         assert fake.count == 2
     assert live.sql("SELECT sum(total) n FROM cp_failures WHERE status>$1", 0)[0]["n"] == 4
+    monkeypatch.setenv(
+        "CONTROLPLANE_CREDENTIALS_JSON",
+        json.dumps({digest("fixture"): {"role": "operator", "tenant": "customer_support"}}),
+    )
+    headers = {"Authorization": "Bearer fixture"}
+    route = "/api/events/same/verification"
+    before = live.customer.get(route, headers=headers).raise_for_status().json()
+    assert before["signed_receipt"]["kid"] == receipt.kid(pub)
+    signing(monkeypatch)
+    assert live.customer.get(route, headers=headers).json()["chain"] == "failed"
+    monkeypatch.setenv(
+        "CP_RECEIPT_HISTORY", json.dumps([base64.b64encode(pub.public_bytes_raw()).decode()])
+    )
+    assert live.customer.get(route, headers=headers).json() == before
     seal = Ed25519PrivateKey.generate()
 
     def measure(**kw):
@@ -209,6 +223,9 @@ def test_gateway_postgres(live, monkeypatch):
     live.sql("DELETE FROM audit_events WHERE id=(SELECT max(id) FROM audit_events)")
     with pytest.raises(ValueError):
         measure(anchor=anchor, anchors=pins)
+    live.sql("DELETE FROM cp_signed_receipts")
+    missing = live.customer.get(route, headers=headers).json()
+    assert missing["chain"] == "failed" and "signed_receipt" not in missing
     live.sql("UPDATE audit_events SET decision='damaged'")
     with pytest.raises(ValueError):
         measure()
@@ -291,3 +308,49 @@ def test_limits_and_outage(live, monkeypatch):
         live.sql("ALTER TABLE cp_admissions RENAME TO missing_control")
         assert c.get("/readyz").status_code == 503
         assert c.post(PATH, json=BODY).status_code == 503
+
+
+@pg
+def test_fixed_budget_and_privilege_drift(live, monkeypatch):
+    signing(monkeypatch)
+    fixed = FakeProvider(FAKE_UPSTREAM_RESPONSE.copy())
+    fixed._max_total_tokens = 1024
+    engine = live.app.state.engine
+    with TestClient(create_app(engine=engine, provider=fixed)) as c:
+        assert c.get("/readyz").status_code == 200
+        monkeypatch.setenv("CP_GENERATION_BUDGET", "1023")
+        assert c.post(PATH, json={**BODY, "max_tokens": 1}).status_code == 429
+        monkeypatch.setenv("CP_GENERATION_BUDGET", "5000")
+        for grant in ("UPDATE(evaluator) ON cp_admissions", "DELETE ON cp_failures"):
+            live.sql(f"GRANT {grant} TO PUBLIC")
+            assert c.get("/readyz").status_code == 503
+            assert c.post(PATH, json=BODY).status_code == 503
+            live.sql(f"REVOKE {grant} FROM PUBLIC")
+        assert fixed.last_payload is None
+        assert c.get("/readyz").status_code == 200
+        assert c.post(PATH, json={**BODY, "max_tokens": 1}).status_code == 200
+        assert (
+            live.sql("SELECT generation FROM cp_admissions WHERE generation>$1", 0)[0]["generation"]
+            >= 1024
+        )
+
+
+def test_static_operator_cannot_replace_workspace_authority(tmp_path, monkeypatch):
+    monkeypatch.setenv("CONTROLPLANE_PLATFORM_ENABLED", "1")
+    engine = _sqlite_engine(tmp_path / "static.db")
+    with (
+        TestClient(
+            create_app(engine=engine, provider=FakeProvider(), run_migrations=True)
+        ) as gateway,
+        TestClient(console_app(engine=engine)) as owner,
+    ):
+        wid, _ = onboard(owner, "owner@example.test", "North")
+        monkeypatch.setenv(
+            "CONTROLPLANE_CREDENTIALS_JSON",
+            json.dumps({digest("fixture"): {"role": "operator", "tenant": wid}}),
+        )
+        headers = {"Authorization": "Bearer fixture"}
+        owner.cookies.clear()
+        assert owner.get("/api/events", headers=headers).status_code == 403
+        assert owner.get("/api/tenants", headers=headers).status_code == 403
+        assert gateway.post(PATH, json=BODY, headers=headers).status_code == 403

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import time
 from dataclasses import dataclass
 
@@ -39,6 +40,11 @@ def principal(request: Request) -> Principal | None:
                     and type(candidate.get("expires_at")) is int and time.time() < candidate["expires_at"]):
                 entry = candidate
         if entry and entry["role"] in {"reader", "operator", "gateway", "playground"} and isinstance(entry["tenant"], str) and entry["tenant"]:
+            # Static principals cannot carry workspace authority across lifecycle changes.
+            if os.getenv("CONTROLPLANE_PLATFORM_ENABLED") == "1" and re.fullmatch(
+                r"[a-fA-F0-9-]{36}", entry["tenant"]
+            ):
+                raise HTTPException(403, "Workspace authorization required")
             return Principal(entry["tenant"], entry["role"])
     except (AttributeError, KeyError, TypeError, ValueError):
         raise HTTPException(503, "Authentication unavailable.") from None

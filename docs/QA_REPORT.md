@@ -1,3 +1,34 @@
+# Phase 5D · Recovery and additional hardening
+
+15 December 2026. Continued draft #13 from c18167642f767fd7194adcd4096e50b6b1076ee7. [Findings, role grants, migration changes, rollback and release gates](PRODUCTION_READINESS.md).
+
+| Area | Observed on disposable infrastructure |
+| --- | --- |
+| Full regression | 426 passed, zero skips in 173.54 seconds with Python 3.12 and PostgreSQL 18.7. Starlette test client and pytest-asyncio deprecation notices remain. Six Node tests passed. |
+| Authorization and admission | A static operator mapped to a workspace UUID received 403 on the customer and gateway paths. Excess evaluator UPDATE and telemetry DELETE grants returned 503 for readiness and dispatch. Restoring grants restored admission. A fixed-budget adapter could not under-reserve with a one-token request. |
+| Rotation | The original receipt remained byte-equivalent as decoded JSON across synthetic rotation with retained trust. Unknown historical signer and deleted archive both failed online verification. The independent verifier also rejected proof deletion, chain tampering and tail loss. |
+| Database | The interrupted 006 rehearsal rolled back. Cold restoration retained 10,000 admissions and the replay record. The indexed count took 0.029 ms before and 0.062 ms after restoration. Concurrent reviews returned 200 and 409 with one judgment and a valid chain. |
+| Browsers and builds | Local staff and customer Chromium harnesses passed, including MFA, lifecycle, incidents, scoped views, failure states, keyboard interaction and light/dark axe checks. Staff and legacy Vite builds, Next production build and typecheck passed. |
+| Dependencies and static analysis | The initial developer environment resolved pytest 8.4.2 with PYSEC-2026-1845. After raising development minimums, pytest 9.2.0 and pytest-asyncio 1.5.0 passed. pip-audit and all three npm audits returned zero known vulnerabilities. Ruff passed on changed Python files. |
+| Governance | Both historical case file hashes below were unchanged. The 255 development and 85 holdout fixtures returned no errors. These developer-authored regression results do not establish independent accuracy. |
+
+## Repeated two-instance load rehearsal
+
+Run from the repository root with the local PG_BIN configured.
+
+```sh
+bash tests/ops-postgres.sh python -m pytest -qs tests/postgres/admission_load.py
+```
+
+The separate test uses eight callers, two local ASGI gateway instances with independent SQLAlchemy engines, one shared TLS PostgreSQL database and a 5 ms fake provider. A first calibration reached the configured policy token limit after nine calls. An initial test harness incorrectly shared one engine between event loops and produced HTTP 500 errors. The corrected runs used one engine per instance, 128 requested tokens and a 24 request key limit to isolate the RPM control.
+
+| Run | Requests | 200 | 429 | Wall time | Successful P50 | Successful P95 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 48 | 24 | 24 | 1.68 s | 295 ms | 433 ms |
+| 2 | 48 | 24 | 24 | 1.59 s | 290 ms | 458 ms |
+
+Both runs rejected a repeated successful ID with 409 and checked exactly 24 archived receipts and the event chain. These short local samples include connection setup and concurrent lab traffic. They do not measure production capacity, sustained performance or external availability. No live inference, hosted acceptance or deployment occurred.
+
 # Phase 5D · Local hardening evidence
 
 14 December 2026 · Parent 545181224e193df607cab4aa64a7a014ef7afae7 · [Findings and release gates](PRODUCTION_READINESS.md)

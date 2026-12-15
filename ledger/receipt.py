@@ -105,3 +105,24 @@ async def archive(db, event):
 def verification_key():
     key = _configured_key()
     return base64.b64encode(key.public_key().public_bytes_raw()).decode() if key else None
+
+
+async def original_proof(session, event):
+    """Only pre-cutover requests may receive a fresh retrospective signature."""
+    if session.get_bind().dialect.name != "postgresql":
+        return sign_receipt(event)
+    legacy = await session.scalar(
+        text("SELECT legacy_through FROM cp_receipt_cutover WHERE singleton")
+    )
+    if legacy is None:
+        raise ValueError("Receipt boundary unavailable")
+    if event.id <= legacy:
+        return sign_receipt(event)
+    stored = await session.scalar(
+        text("SELECT receipt FROM cp_signed_receipts WHERE event_id=:i"), {"i": event.id}
+    )
+    if not isinstance(stored, dict) or not verifies(
+        stored, event, pinset(list(public_keys().values()))
+    ):
+        raise ValueError("Invalid archived proof")
+    return {k: stored[k] for k in ("payload", "signature", "algorithm", "kid")}

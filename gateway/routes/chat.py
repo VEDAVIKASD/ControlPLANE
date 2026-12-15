@@ -314,13 +314,6 @@ async def _complete(request: Request, request_id: str):
         if identity.role == "playground" and not tenant_id.startswith("demo-"):
             raise HTTPException(403, "Invalid playground scope")
 
-    if (
-        workspace is None
-        and identity
-        and enabled()
-        and re.fullmatch(r"[a-fA-F0-9-]{36}", tenant_id)
-    ):
-        raise HTTPException(403, "Workspace key required")
     policies: dict[str, Policy] = request.app.state.policies
     policy_key = (
         tenant_id.removeprefix("demo-") if identity and tenant_id.startswith("demo-") else tenant_id
@@ -385,7 +378,11 @@ async def _complete(request: Request, request_id: str):
         ):
             raise HTTPException(422, "Unsupported token controls")
         body["max_tokens"] = min(output, ceiling)
-        if hasattr(provider, "_max_total_tokens") and provider._max_total_tokens > ceiling:
+        # Fixed-budget agents ignore the requested completion cap.
+        agent_limit = getattr(provider, "_max_total_tokens", None)
+        if agent_limit is not None and (
+            type(agent_limit) is not int or not 0 < agent_limit <= ceiling
+        ):
             raise HTTPException(503, "Adapter exceeds configured budget")
     async with sessionmaker() as session:
         previous = await session.scalar(
@@ -412,7 +409,7 @@ async def _complete(request: Request, request_id: str):
                     account=workspace_key.creator_id if workspace_key else "service:" + tenant_id,
                     credential=workspace_key.id if workspace_key else "service:" + tenant_id,
                     provider=str(getattr(provider, "provider_name", type(provider).__name__)),
-                    generation=(len(raw) + body["max_tokens"])
+                    generation=(len(raw) + (agent_limit or body["max_tokens"]))
                     * (2 if not scrutiny and base_policy.model_routing.enabled else 1),
                     evaluator=scrutiny.limits.reserve if scrutiny and scrutiny.judge else 0,
                     policy=base_policy.cost_breaker,
