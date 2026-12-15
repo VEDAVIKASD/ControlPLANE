@@ -1,3 +1,17 @@
+# 15 December 2026 · Phase 5B Preview preparation
+
+[Hosted activation gates, deployment isolation, custody and rollback](LIFECYCLE_PREVIEW.md) supersede earlier local-only and deferred-hosting instructions below. Phase 5A is hosted at 6711729 with synthetic write restrictions still pending. PR #11 incorporates that source through 108d444. The reported cb8d830 object was unavailable locally and on GitHub. The transport changes were reconstructed in 7bf02f7 (local build b2ac37d, identical Git tree). No new hosted service, migration, staff account or customer writes authorized by this document. No 5B hosted acceptance.
+
+## Candidate evidence at b2ac37d
+
+- Full Python suite on disposable PostgreSQL 17.12 with SCRAM, verified local TLS and migrations through 004 passed 428 tests in 107.88 seconds with two dependency warnings. This includes 13 staff database cases, ten lifecycle database cases and 17 Preview configuration and packaging tests.
+- Tested signature tampering, destination drift, missing and duplicate identity headers, no redirect following, role and tenant denials, stale revisions, replay, concurrent writes, lost replies, effective grant drift and late audit failure rollback. The isolated process smoke test uses synthetic configuration. Real platform OIDC issuance and proxy behavior remain outstanding.
+- Staff TypeScript and Vite build passed. Two-context Chromium workflow passed through local intercepted ASGI routes and a separate TLS lifecycle process. Selected staff screens passed the existing axe checks in both themes and width checks at 320, 390, 768, 1024 and 1440 pixels. Five Node verification tests passed. Targeted Ruff checks passed for lifecycle, staff and test modules. Existing lint debt remains in console/backend/main.py.
+- Both credential-free packages were compared byte-for-byte to staged files. Staff ZIP SHA-256 1f1b9005b408bc9bb2c0bc1db227fa899cb1121da7ce97b517199886d1fbcbeb (14 files). Service ZIP SHA-256 b79904acc26eaeb8116694f305e4c4bc916f177755c1db332c7b7c32a1964143 (12 files). Migration SQL and operator are excluded.
+- No new hosted mutation, paid inference or customer data was used for these tests. Historical 5A and earlier figures below describe different builds.
+
+---
+
 # Phase 5B · Local lifecycle validation
 
 14 December 2026 · Stacked on the accepted Phase 5A commit. Hosted acceptance remains deferred. See [reproduction and security boundaries](CUSTOMER_LIFECYCLE.md).
