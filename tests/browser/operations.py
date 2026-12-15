@@ -113,19 +113,30 @@ with (
         assert not button("Check role restrictions").count()
         button("Staff access").click()
         check("Staff access")
-        p.get_by_label("Work email").fill("qa-5a-viewer-1215@example.invalid")
-        button("Review invitation").click()
-        dialog = p.get_by_role("dialog")
-        dialog.wait_for()
-        p.keyboard.press("Escape")
-        dialog.wait_for(state="hidden")
-        button("Review invitation").click()
-        p.get_by_label("Reason").select_option("approved_hire")
-        p.get_by_label("Approval reference").fill("SEC-123")
-        button("Confirm change").click()
-        ticket = p.locator(".ops-secret").inner_text()
-        button("Done").click()
-        button("qa-5a-viewer-1215@example.invalid").wait_for()
+        invitations = {}
+        for role, tag in (
+            ("viewer", "viewer-1215"),
+            ("support", "support-1215b"),
+            ("provisioning_admin", "provisioning-1215b"),
+        ):
+            address = f"qa-5a-{tag}@example.invalid"
+            p.get_by_label("Work email").fill(address)
+            p.get_by_label("Staff role").select_option(role)
+            button("Review invitation").click()
+            dialog = p.get_by_role("dialog")
+            dialog.wait_for()
+            p.keyboard.press("Escape")
+            dialog.wait_for(state="hidden")
+            button("Review invitation").click()
+            p.get_by_label("Reason").select_option("access_review")
+            p.get_by_label("Approval reference").fill("SEC-123")
+            button("Confirm change").click()
+            button("Done").wait_for()
+            invitations[address] = dialog.locator("code").inner_text()
+            button("Done").click()
+            button(address).wait_for()
+        if len(set(invitations.values())) != len(invitations):
+            raise AssertionError("Expected distinct staff invitations")
         p.get_by_label("Search staff").fill("viewer")
         assert not button(ADMIN).count()
         button("qa-5a-viewer-1215@example.invalid").click()
@@ -144,17 +155,21 @@ with (
         p.get_by_label("Authenticator code").fill(pyotp.TOTP(secret).at(env.clock[0]))
         button("Sign in").click()
         button("Sign out").click()
-        button("Use activation or recovery code").click()
-        activate(ticket)
-        button("Check role restrictions").click()
-        p.get_by_text(
-            "Staff directory and audit history each returned HTTP 403 for this role."
-        ).wait_for()
-        assert calls[-4:] == [
-            ("GET", "/api/ops/" + path) for path in ("me", "staff", "audit", "me")
-        ]
-        assert not button("Staff access").count() and not button("Audit explorer").count()
-        button("Sign out").click()
-        button("Sign in").wait_for()
+        for address, ticket in invitations.items():
+            button("Use activation or recovery code").click()
+            activate(ticket)
+            p.get_by_text(address, exact=True).wait_for()
+            button("Check role restrictions").click()
+            p.get_by_text(
+                "Staff profile verified. Directory and audit each returned HTTP 403. Customer profile and events each returned HTTP 404."
+            ).wait_for()
+            assert calls[-6:] == [
+                ("GET", "/api/" + path)
+                for path in ("ops/me", "ops/staff", "ops/audit", "platform/me", "events", "ops/me")
+            ]
+            assert not button("Staff access").count() and not button("Audit explorer").count()
+            button("Revoke this QA session and sign out").click()
+            p.get_by_text("Session revoked. Staff profile returned HTTP 401.").wait_for()
+            button("Sign in").wait_for()
         assert not errors and not external
         browser.close()
