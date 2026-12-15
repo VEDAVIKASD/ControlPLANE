@@ -168,6 +168,36 @@ export default function Operations() {
     }
     return data;
   }
+  async function checkRestrictions(account: User) {
+    const snapshot = epoch.current;
+    async function confirmSession() {
+      const current = await api<User>("me");
+      if (
+        epoch.current !== snapshot ||
+        current.sid !== account.sid ||
+        current.id !== account.id ||
+        current.role !== account.role ||
+        current.revision !== account.revision
+      ) throw Error("Session changed. Refresh before checking access.");
+    }
+    await confirmSession();
+    for (const path of ["staff", "audit"]) {
+      if (epoch.current !== snapshot) return;
+      const response = await fetch("/api/ops/" + path, {
+        headers: { "X-CP-Ops": "1", "Content-Type": "application/json" },
+        cache: "no-store",
+        credentials: "same-origin",
+        redirect: "error",
+      });
+      if (response.status === 401) clear();
+      if (
+        response.status !== 403 ||
+        (await response.json())?.detail !== "Security administrator required."
+      ) throw Error(`Role check inconclusive for ${path} (HTTP ${response.status}).`);
+    }
+    await confirmSession();
+    notify("Staff directory and audit history each returned HTTP 403 for this role.");
+  }
   async function run(fn: () => Promise<void>) {
     wait(true);
     fail("");
@@ -543,6 +573,16 @@ export default function Operations() {
                       This console provides no access to customer conversations,
                       evidence, provider secrets or impersonation.
                     </p>
+                    {!admin &&
+                      location.origin === "https://cp-ops-git-feature-internal-operations-tle-error.vercel.app" &&
+                      /^qa-5a-(viewer|support|provisioning)-1215@example[.]invalid$/.test(user.email) && (
+                        <button
+                          disabled={busy}
+                          onClick={() => run(() => checkRestrictions(user))}
+                        >
+                          Check role restrictions
+                        </button>
+                      )}
                     <p>Session limits · 15 minutes idle, 8 hours total.</p>
                   </section>
                 </div>

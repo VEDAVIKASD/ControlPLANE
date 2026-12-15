@@ -110,9 +110,10 @@ with (
             return secret
 
         secret = activate(None)
+        assert not button("Check role restrictions").count()
         button("Staff access").click()
         check("Staff access")
-        p.get_by_label("Work email").fill("viewer@example.test")
+        p.get_by_label("Work email").fill("qa-5a-viewer-1215@example.invalid")
         button("Review invitation").click()
         dialog = p.get_by_role("dialog")
         dialog.wait_for()
@@ -124,10 +125,10 @@ with (
         button("Confirm change").click()
         ticket = p.locator(".ops-secret").inner_text()
         button("Done").click()
-        button("viewer@example.test").wait_for()
+        button("qa-5a-viewer-1215@example.invalid").wait_for()
         p.get_by_label("Search staff").fill("viewer")
         assert not button(ADMIN).count()
-        button("viewer@example.test").click()
+        button("qa-5a-viewer-1215@example.invalid").click()
         button("Suspend access").wait_for()
         button("Audit explorer").click()
         check("Audit explorer")
@@ -145,6 +146,13 @@ with (
         button("Sign out").click()
         button("Use activation or recovery code").click()
         activate(ticket)
+        button("Check role restrictions").click()
+        p.get_by_text(
+            "Staff directory and audit history each returned HTTP 403 for this role."
+        ).wait_for()
+        assert calls[-4:] == [
+            ("GET", "/api/ops/" + path) for path in ("me", "staff", "audit", "me")
+        ]
         assert not button("Staff access").count() and not button("Audit explorer").count()
         button("Sign out").click()
         button("Sign in").wait_for()
