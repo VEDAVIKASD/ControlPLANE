@@ -16,8 +16,8 @@ DATABASE = "controlplane_internal_operations"
 ROLE = "cp_ops_preview"
 OWNER = "cp_ops_owner"
 OPERATOR = "cp_ops_operator"
-ORIGIN = "https://cp-ops-git-feature-internal-operations-tle-error.vercel.app"
-BRANCH = "feature/internal-operations"
+ORIGIN = "https://cp-ops-git-qa-staff-retirement-tle-error.vercel.app"
+BRANCH = "qa/staff-retirement"
 
 
 def require(ok):
