@@ -175,6 +175,63 @@ export default function Operations() {
     }
     return data;
   }
+  const qaAccount = user &&
+    location.origin === "https://cp-ops-git-feature-internal-operations-tle-error.vercel.app" &&
+    ((user.role === "viewer" && user.email === "qa-5a-viewer-1215@example.invalid") ||
+      (user.role === "support" && user.email === "qa-5a-support-1215b@example.invalid") ||
+      (user.role === "provisioning_admin" && user.email === "qa-5a-provisioning-1215b@example.invalid"));
+  const readOptions = {
+    headers: { "X-CP-Ops": "1", "Content-Type": "application/json" },
+    cache: "no-store",
+    credentials: "same-origin",
+    redirect: "error",
+  } as const;
+  async function endQaSession(account: User) {
+    if (!qaAccount) return;
+    const current = await api<User>("me");
+    if (current.sid !== account.sid || current.id !== account.id || current.role !== account.role)
+      throw Error("Session changed. Refresh before revoking.");
+    await api("sessions/" + account.sid, {
+      confirm: true, reason: "offboarding", reference: "QA-51215",
+    });
+    clear();
+    const after = await fetch("/api/ops/me", readOptions);
+    if (after.status !== 401 || (await after.json())?.detail !== "Staff sign-in required.")
+      throw Error("Could not confirm session revocation.");
+    notify("Session revoked. Staff profile returned HTTP 401.");
+  }
+  async function checkRestrictions(account: User) {
+    if (!qaAccount) return;
+    const snapshot = epoch.current;
+    async function confirmSession() {
+      const current = await api<User>("me");
+      if (
+        epoch.current !== snapshot ||
+        current.sid !== account.sid ||
+        current.id !== account.id ||
+        current.role !== account.role ||
+        current.revision !== account.revision
+      ) throw Error("Session changed. Refresh before checking access.");
+    }
+    await confirmSession();
+    for (const path of ["staff", "audit"]) {
+      if (epoch.current !== snapshot) return;
+      const response = await fetch("/api/ops/" + path, readOptions);
+      if (response.status === 401) clear();
+      if (
+        response.status !== 403 ||
+        (await response.json())?.detail !== "Security administrator required."
+      ) throw Error(`Role check inconclusive for ${path} (HTTP ${response.status}).`);
+    }
+    for (const path of ["/api/platform/me", "/api/events"]) {
+      if (epoch.current !== snapshot) return;
+      const response = await fetch(path, readOptions);
+      if (response.status !== 404)
+        throw Error(`Customer route check inconclusive for ${path} (HTTP ${response.status}).`);
+    }
+    await confirmSession();
+    notify("Staff profile verified. Directory and audit each returned HTTP 403. Customer profile and events each returned HTTP 404.");
+  }
   async function run(fn: () => Promise<void>) {
     wait(true);
     fail("");
@@ -560,6 +617,16 @@ export default function Operations() {
                       This console provides no access to customer conversations,
                       evidence, provider secrets or impersonation.
                     </p>
+                    {qaAccount && (
+                      <>
+                        <button disabled={busy} onClick={() => run(() => checkRestrictions(user))}>
+                          Check role restrictions
+                        </button>
+                        <button disabled={busy} onClick={() => run(() => endQaSession(user))}>
+                          Revoke this QA session and sign out
+                        </button>
+                      </>
+                    )}
                     <p>Session limits · 15 minutes idle, 8 hours total.</p>
                   </section>
                 </div>
