@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "git": { "deploymentEnabled": { "feature/governance-activation": false } },
+  "git": { "deploymentEnabled": { "feature/governance-activation": false, "feature/internal-operations": false } },
   "services": {
     "controlplane-gateway": {
       "root": ".",

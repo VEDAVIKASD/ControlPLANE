@@ -1,3 +1,58 @@
+# Phase 5A Gate A
+
+14 December 2026 · Offline and local engineering only. The [standalone package](OPERATIONS_ACCEPTANCE.md) supersedes the earlier combined service design.
+
+| Suite | Result |
+|---|---|
+| Full Python run | 401 passed, zero skips, one Starlette TestClient deprecation warning |
+| Staff integration subset within that run | 13 passed against disposable SCRAM PostgreSQL 19 with local CA and TLS |
+| Node | Five passed |
+| Frontends | Staff Vite/TypeScript, customer Vite/TypeScript and showcase Next/TypeScript passed |
+| Dependency checks | npm audit reported zero known vulnerabilities in each of the three frontend trees |
+| Static checks | New and changed staff Python code and tests passed Ruff. Staff Vercel config passed JSON schema validation |
+| Offline reliability | 255 development and 85 holdout exact decisions matched the frozen fixtures |
+| Browser | Both staff and existing customer Chromium/axe runs passed across both themes and five responsive widths |
+
+The staff build failed as expected with an injected synthetic Gemini variable. A clean build staged exactly 12 explicitly selected files. The production entrypoint loaded in a fresh interpreter installed from staff requirements plus the HTTP test client. Only target constants, loopback test CA and test-specific credentials were substituted in the lab. The application served /ops without gateway, customer backend, ledger or SQLAlchemy imports. Staff sessions could not use customer routes, customer owner cookies and service keys failed staff authorization, and unregistered operations routes returned 404. Customer routes, API documentation, marketing pages and gateway paths were absent from the staged service.
+
+Actual TLS connections succeeded against the local certificate and failed with an untrusted issuer or mismatched hostname. Startup rejected missing or mismatched configuration, wrong targets, non-Preview Vercel metadata, excess role rights, login-enabled owner, public grants, audit mutations including column grants, revoked audit insert, missing table, column changes and disabled immutability trigger. Existing checks for concurrency, MFA replay, session revocation, approval and atomic audit writes remained green.
+
+Browser activation generated a 256-bit owner-held code without network activity. Only the digest was passed to the private test operator. A digest could not redeem the invitation. The browser presented the raw code once for redemption. A local decoder read the synthetic QR from memory, matched the manual secret and issuer and produced an accepted TOTP. No QR image was saved. Staff browser requests used the real local ASGI routes and compiled assets through Playwright interception. No external requests occurred. Automated accessibility checks cover selected WCAG rules and cannot certify conformance.
+
+No hosted behavior is claimed. PostgreSQL 18 on Neon, the actual branch alias, Vercel proxy and build environment, personal authenticator, private operator process and commercial eligibility remain Gate B checks. No additional inference budget was used.
+
+---
+
+# Phase 5A local acceptance
+
+14 December 2026 · Branch `feature/internal-operations` · Parent `65dc7e60e6df68c652a48cf9fb2d4c19e06ba7ae`. Phase 4C is accepted with the prior execution-limit deviation preserved.
+
+| Local check | Result |
+|---|---|
+| Complete Python suite | 397 passed including 9 staff integration cases, no skips. Starlette TestClient deprecation warning |
+| PostgreSQL | Disposable PostgreSQL 19 loopback clusters with SCRAM, per-lab isolated database and restricted runtime role |
+| Node | 5/5 passed across receipt access and signature verification |
+| Frontends | Next production build and typecheck passed. Customer Vite and TypeScript build passed |
+| Lint | Ruff passed on new Python modules and tests. Git whitespace checks passed |
+| Staff browser | Sign-in, private activation, MFA, overview, staff directory, invitation confirmation and cancellation, search, event inspection, account, logout, subsequent login and viewer restrictions passed |
+| Customer browser | Existing populated and empty console regression passed including consent withdrawal, versioned evidence, receipts, mocked Playground limits and tenant switching |
+
+Both browser runs used local production builds, Chromium and axe-core. The staff harness checked 320, 390, 768, 1024 and 1440 px for horizontal overflow in both themes and ran WCAG 2 A/AA and 2.1 AA rule selections at desktop width. No selected axe violations or page errors. Automated checks do not establish full accessibility. No live external inference, hosted database write, migration, deployment or secret change.
+
+## Security evidence
+
+- Real customer owner cookie and scoped audit bearer rejected from staff endpoints. A staff-only cookie gained no access to customer audit or governance endpoints for an existing and unrelated tenant. Staff requests with foreign origins, unexpected hosts, missing operations headers and cross-site metadata were denied. Unclassified administrative routes were denied.
+- Private bootstrap refused repeat initialization. Expired tickets, interrupted enrollment, invalid passwords, wrong OTPs and code reuse failed. A concurrent same-step TOTP test produced exactly one successful login. Verified operator recovery invalidated old sessions and required re-enrollment. Recovery without the operator identity-verification flag failed.
+- Verified host-only session replacement, cookie flags, idle and absolute expiry, targeted revocation and logout replay rejection. Database-backed throttling returned 429 after the configured allowance. All three non-admin roles were denied administrative reads and writes.
+- Tested self-management denial, stale concurrent suspensions (one 200 and one 409), role changes and session invalidation. Restore required recovery. Missing explicit confirmation and malformed changes failed. An injected audit failure rolled back changes and returned a sanitized 503.
+- Recomputed the administrative hash chain and rejected altered and missing-prefix rows. Runtime UPDATE, DELETE and TRUNCATE were denied. No raw password, seed, cookie or enrollment ticket surfaced in the tested audit and directory responses. Session secrets and challenge material remain confined to their issuance paths.
+
+## Outstanding gates
+
+The [operations security document](OPERATIONS_SECURITY.md) lists trust boundaries, required roles and approval steps. Staff storage used real disposable PostgreSQL. Existing customer test fixtures retained SQLite and provider mocks. Browser API traffic was intercepted in-process. Verified TLS, host preservation, cookie behavior through the deployed proxy, private ingress and operator handoff still require isolated hosted acceptance. No live staff account exists from these tests. Human identity verification and approval references are procedural controls. No external audit anchoring, phishing-resistant hardware MFA or load certification is claimed.
+
+---
+
 # Phase 4C reconciliation · 14 December 2026
 
 ## Hosted evidence

@@ -1,3 +1,23 @@
+# Phase 5A · Gate A complete locally · 14 December 2026
+
+Draft PR #10 on feature/internal-operations continues from 353e368ff911060d5d1738db23b0f34e0a069abd. The owner accepted Phase 4C and the initial local Phase 5A work. The standalone ASGI staff service and React build now replace the earlier combined staff routes. The customer Next application and customer API source match the Phase 4C corrective tree. No changes to the accepted hosted Preview or existing infrastructure.
+
+[Staff security and enrollment](OPERATIONS_SECURITY.md) · [Gate B proposal](OPERATIONS_ACCEPTANCE.md) · [Local results](QA_REPORT.md#phase-5a-gate-a)
+
+**Stop before Gate B.** The proposed private engineering use has no confirmed Hobby exemption. Resolve eligibility and obtain separate authorization before creating infrastructure, applying the staff schema, setting secrets or deploying. No staff identity has been provisioned outside disposable tests. Do not share raw activation codes. Keep PRs #9 and #10 draft and Phases 5B–5D paused. Earlier entries describe their original revisions.
+
+---
+
+# Phase 5A · Staff security foundation · 14 December 2026
+
+Phase 4C engineering closure was accepted with its documented limitations, including event 29's execution-limit deviation. The accepted hosted Preview stays on `891467b911c44464753f5044ab2554b547dd3359`. PR #9 stays draft at the corrective commit `65dc7e60e6df68c652a48cf9fb2d4c19e06ba7ae`.
+
+The new `feature/internal-operations` branch stacks directly on that commit and targets `feature/governance-activation`. Automatic deployment is disabled for both branches. The [staff architecture and runbook](OPERATIONS_SECURITY.md) covers private provisioning, separate PostgreSQL authorization state, mandatory MFA, recovery, session controls, administrative audit and required Preview settings. The [validation record](QA_REPORT.md#phase-5a-local-acceptance) describes the local boundary and remaining risks.
+
+**Local acceptance passed. Hosted approval pending.** No hosted database, staff identities, configuration, credentials or deployments were created for Phase 5A. Only local fixtures were used. Before hosted acceptance, approve a dedicated isolated staff database, separate key, exact trusted staff origin and deployment. No customer support content access, lifecycle implementation, platform telemetry, billing, production promotion or merge is included. Phases 5B–5D remain paused.
+
+---
+
 # Phase 4C · Ready for closure review · 14 December 2026
 
 [Draft PR #9](https://github.com/VEDAVIKASD/ControlPLANE/pull/9) continues on `feature/governance-activation`. The [accepted Preview](https://controlplane-mpbgklkes-tle-error.vercel.app/console) remains at `891467b911c44464753f5044ab2554b547dd3359`, engine 4c.3. This checkpoint supersedes earlier pending Gate B notes. See the [reconciliation](QA_REPORT.md#phase-4c-reconciliation--14-december-2026).
