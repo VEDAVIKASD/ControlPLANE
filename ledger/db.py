@@ -141,17 +141,9 @@ def get_engine(database_url: str | None = None) -> AsyncEngine:
         "asyncpg" in norm_url
         and urlsplit(norm_url).hostname not in {"localhost", "127.0.0.1", "::1"}
     ):
-        ssl = dict(parse_qsl(urlsplit(norm_url).query)).get("ssl")
-        connect_args["ssl"] = ssl if ssl in {"verify-ca", "verify-full"} else "require"
-
-    if connect_args.get("ssl") == "verify-full" and os.getenv("VERCEL_ENV") == "preview":
-        from sqlalchemy.engine import make_url
-
-        from gateway.preview_preflight import applies
-
-        if applies(make_url(norm_url)):
-            # asyncpg's verify-full string otherwise expects ~/.postgresql/root.crt.
-            connect_args["ssl"] = tls.create_default_context()
+        # Never accept encryption without server authentication on remote connections.
+        connect_args["ssl"] = tls.create_default_context()
+        connect_args["ssl"].minimum_version = tls.TLSVersion.TLSv1_2
 
     return create_async_engine(
         norm_url,

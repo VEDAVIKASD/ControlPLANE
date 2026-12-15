@@ -1,3 +1,15 @@
+# Phase 5D · Draft PR #13 recovered and extended
+
+15 December 2026. Continued feature/production-hardening from c18167642f767fd7194adcd4096e50b6b1076ee7 on the accepted #12 parent. The second revision adds original receipt retrieval and a migration boundary, tighter role and budget checks, static credential isolation, dependency remediation and a two-instance load rehearsal. Review [readiness and migration requirements](PRODUCTION_READINESS.md) and [local evidence](QA_REPORT.md) together. The unpublished local migration 006 changed within the draft. No hosted migration was performed. Gate B remains pending and the isolated rehearsal correction is unchanged.
+
+# Phase 5D · Local engineering review
+
+14 December 2026. The draft stack continues from #12 at `545181224e193df607cab4aa64a7a014ef7afae7` on feature/production-hardening. No later Phase 5D branch was present at recovery. [Production readiness](PRODUCTION_READINESS.md) records the security findings, migration 006, admission and recovery controls. [QA evidence](QA_REPORT.md) covers local tests only.
+
+The owner reports Phase 5A restricted database login activation complete. Do not repeat provisioning. Gate B hosted acceptance remains pending. Phases 5B, 5C and 5D remain local. Phase 4B HQ data and the Phase 4C preview are outside this change. FE-HOTSPOTS stays isolated on rehearsal. Automatic deployment is disabled for this branch. No merge, hosted migration, deployment, credential rotation or live inference is authorized by this checkpoint.
+
+Earlier entries below describe historical revisions.
+
 # Phase 5C · Operational monitoring and management · Local implementation
 
 14 December 2026. Draft stack #9 → #10 → #11 → `feature/operational-monitoring`. PR #10 ends at `6d166ac4cc3128df34c8a19c7020505d10a7a04f`. The direct child and Phase 5C base is PR #11 at `ac8265c857b35e0dd5b8abc5ab0cd3b23e733b0c`. Both were unmerged drafts without formal GitHub reviews at inspection. Phase 5B is retained, including its local-only service guard.

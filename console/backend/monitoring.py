@@ -1,5 +1,7 @@
 """Private aggregate read model. Never fetch event payloads or credential columns."""
 
+import os
+
 from fastapi import HTTPException
 from sqlalchemy import text
 
@@ -8,7 +10,11 @@ from console.lifecycle_contract import Snapshot
 
 # Seven UTC calendar days including today. Pending work and lifecycle are current.
 async def snapshot(db, cmd):
+    days = int(os.getenv("CP_MONITOR_DAYS", "7"))
+    if not 1 <= days <= 31:
+        raise ValueError("Invalid monitoring window")
     scope = {
+        "span": days - 1,
         "wid": str(cmd.workspace) if cmd.workspace else None,
         "uid": str(cmd.account) if cmd.account else None,
     }
@@ -41,7 +47,7 @@ async def snapshot(db, cmd):
       coalesce(sum(active_keys),0)::bigint active_keys, coalesce(sum(revoked_keys),0)::bigint revoked_keys
       FROM cp_workspace_status WHERE CAST(:wid AS text) IS NULL OR id=:wid""")
     where = " WHERE (CAST(:wid AS text) IS NULL OR tenant_id=:wid) AND created_at<=now()"
-    recent = where + " AND created_at>=current_date - 6"
+    recent = where + " AND created_at>=current_date - CAST(:span AS integer)"
     (pending,) = await rows(
         "SELECT count(*) FILTER(WHERE pending) pending, extract(epoch from max(created_at))::bigint last_request FROM cp_request_metrics"
         + where
@@ -102,7 +108,7 @@ async def snapshot(db, cmd):
         + """ GROUP BY 1)
       SELECT to_char(current_date-i,'YYYY-MM-DD') AS day,
       coalesce(requests,0) requests,coalesce(interventions,0) interventions
-      FROM generate_series(6,0,-1) i LEFT JOIN daily ON d=current_date-i ORDER BY i DESC"""
+      FROM generate_series(CAST(:span AS integer),0,-1) i LEFT JOIN daily ON d=current_date-i ORDER BY i DESC"""
     )
     history = (
         await rows("""SELECT action,recorded::bigint FROM platform_lifecycle_events
@@ -117,7 +123,16 @@ async def snapshot(db, cmd):
         else await rows("""SELECT extract(epoch from checked_at)::bigint checked,events,valid_chain,samples,matched
        FROM cp_integrity_checks ORDER BY checked_at DESC LIMIT 1""")
     )
+    faults = None
+    if not cmd.workspace:
+        faults = await db.scalar(
+            text(
+                "SELECT coalesce(sum(total),0)::bigint FROM cp_failures WHERE hour>=current_date - CAST(:span AS integer)"
+            ),
+            scope,
+        )
     return Snapshot(
+        preledger=faults,
         integrity=dict(checks[0]) if checks else None,
         **info,
         **bindings,

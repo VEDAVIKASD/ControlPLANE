@@ -67,6 +67,12 @@ async def session_account(session, request):
         stmt = stmt.with_for_update(read=True)
     if not await session.scalar(stmt):
         raise HTTPException(401, "Sign in to continue.")
+    if request.method not in {"GET","HEAD","OPTIONS"}:
+        # Recovery may have deleted the session while we waited on the account lock.
+        live=await session.scalar(select(BrowserSession.digest).where(
+            BrowserSession.digest==digest(token),BrowserSession.expires_at>int(time.time())
+        ).with_for_update(read=True))
+        if not live:raise HTTPException(401,"Sign in to continue.")
     return record.account_id
 
 

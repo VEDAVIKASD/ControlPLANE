@@ -13,11 +13,12 @@ from sqlalchemy import select, text
 
 from ledger.audit import verify_chain
 from ledger.models import AuditEvent
+from ledger.receipt import kid
 
 
 def matches(key, receipt, expected):
     try:
-        if receipt["algorithm"] != "Ed25519":
+        if receipt["algorithm"] != "Ed25519" or receipt.get("kid", kid(key)) != kid(key):
             return False
         payload = base64.b64decode(receipt["payload"], validate=True)
         key.verify(base64.b64decode(receipt["signature"], validate=True), payload)

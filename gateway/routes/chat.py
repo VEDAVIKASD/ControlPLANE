@@ -40,6 +40,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from detectors.injection import detect_injection, is_untrusted_role, neutralize
 from detectors.pii.regex_pii import quick_pii_scan
+from gateway import resources
 from gateway.access import Principal, hosted, principal
 from gateway.enforcement import approved_completion, release, safe_failure, stages, uncommitted
 from gateway.intelligence import (
@@ -55,6 +56,7 @@ from gateway.middleware.cost_breaker import estimate_tokens
 from gateway.platform_access import (
     KEY_PREFIX,
     decrypt_provider_key,
+    digest,
     enabled,
     key_workspace,
 )
@@ -66,6 +68,7 @@ from gateway.providers.transport import Dispatch, dispatch
 from gateway.workspace_governance import fingerprint, latest, resolve
 from ledger.audit import AuditLedger, AuditRecord
 from ledger.models import AuditEvent, RequestReservation, TenantSetting
+from ledger.platform_models import WorkspaceKey
 from policy.appetite import apply_risk_appetite
 from policy.engine import (
     Decision,
@@ -202,7 +205,14 @@ def _sensitive_identifier(value: str) -> bool:
 @router.post("/v1/chat/completions")
 @router.post("/v1/demo/chat/completions")
 async def chat_completions(request: Request):
-    request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
+    rid = request.headers.get("x-request-id")
+    idem = request.headers.get("idempotency-key")
+    if (idem is not None and rid is not None and idem != rid) or any(
+        len(request.headers.getlist(k)) > 1
+        for k in ("idempotency-key", "x-request-id", "authorization")
+    ):
+        raise HTTPException(400, "Ambiguous request identity")
+    request_id = idem if idem is not None else rid or str(uuid.uuid4())
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", request_id) or _sensitive_identifier(request_id):
         raise HTTPException(400, "Invalid request ID")
     headers = {"X-Request-ID": request_id}
@@ -210,12 +220,14 @@ async def chat_completions(request: Request):
         async with asyncio.timeout(45):
             return await _complete(request, request_id)
     except TimeoutError:
+        await resources.failure(request, request_id, 504)
         if hasattr(request.state, "pending_report"):
             return uncommitted(
                 request.state.pending_report, request_id, "audit_timeout", 504, request.state.usage
             )
         raise HTTPException(504, "Gateway request deadline reached.", headers=headers) from None
-    except SQLAlchemyError:
+    except (SQLAlchemyError, OSError):
+        await resources.failure(request, request_id, 503)
         if hasattr(request.state, "pending_report"):
             return uncommitted(
                 request.state.pending_report,
@@ -226,8 +238,15 @@ async def chat_completions(request: Request):
             )
         raise HTTPException(503, "Audit storage unavailable.", headers=headers) from None
     except HTTPException as exc:
+        await resources.failure(request, request_id, exc.status_code)
         exc.headers = {**(exc.headers or {}), **headers}
         raise
+    except asyncio.CancelledError:
+        await resources.failure(request, request_id, 499)
+        raise
+    except Exception:  # noqa: BLE001 - redact adapter details
+        await resources.failure(request, request_id, 500)
+        raise HTTPException(500, "Gateway unavailable", headers=headers) from None
 
 
 async def _complete(request: Request, request_id: str):
@@ -240,8 +259,14 @@ async def _complete(request: Request, request_id: str):
     # runs through this same governance, remediation, and audit pipeline.
     demo_mode = request.url.path.rstrip("/") == "/v1/demo/chat/completions"
     try:
-        body = await request.json()
-    except (ValueError, UnicodeError):
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > 131072:
+                raise HTTPException(413, "Request too large")
+            raw.extend(chunk)
+        body = json.loads(raw, object_pairs_hook=unique_fields)
+        json.dumps(body, allow_nan=False, ensure_ascii=False).encode()
+    except (ValueError, UnicodeError, RecursionError):
         raise HTTPException(status_code=400, detail="Invalid JSON") from None
     if (
         not isinstance(body, dict)
@@ -255,6 +280,7 @@ async def _complete(request: Request, request_id: str):
             status_code=422, detail="Only one non-streaming completion is supported"
         )
     workspace = None
+    workspace_key = None
     auth = request.headers.get("authorization", "").split(" ", 1)
     if (
         enabled()
@@ -266,6 +292,9 @@ async def _complete(request: Request, request_id: str):
             workspace = await key_workspace(session, auth[1], "inference")
             # Pair the consent revision with the credential under the same workspace lock.
             await session.refresh(workspace, with_for_update={"read": True})
+            workspace_key = await session.scalar(
+                select(WorkspaceKey).where(WorkspaceKey.digest == digest(auth[1]))
+            )
             snapshot = await latest(session, workspace.id)
             identity = Principal(workspace.id, "gateway")
     else:
@@ -333,7 +362,28 @@ async def _complete(request: Request, request_id: str):
     turn_id = _turn_id(body)
     sessionmaker = request.app.state.sessionmaker
     start = time.perf_counter()
-
+    durable = request.app.state.engine.dialect.name == "postgresql"
+    if durable:
+        if not await resources.ready(sessionmaker):
+            raise HTTPException(503, "Admission unavailable")
+        ceiling = min(resources.config()["OUTPUT_CAP"], getattr(provider, "limit", 1024))
+        output = body.get("max_tokens", ceiling)
+        if (
+            type(output) is not int
+            or output <= 0
+            or any(
+                x in body
+                for x in ("max_completion_tokens", "max_output_tokens", "best_of", "extra_body")
+            )
+        ):
+            raise HTTPException(422, "Unsupported token controls")
+        body["max_tokens"] = min(output, ceiling)
+        # Fixed-budget agents ignore the requested completion cap.
+        agent_limit = getattr(provider, "_max_total_tokens", None)
+        if agent_limit is not None and (
+            type(agent_limit) is not int or not 0 < agent_limit <= ceiling
+        ):
+            raise HTTPException(503, "Adapter exceeds configured budget")
     async with sessionmaker() as session:
         previous = await session.scalar(
             select(AuditEvent.id)
@@ -348,7 +398,25 @@ async def _complete(request: Request, request_id: str):
             raise HTTPException(409, "This request ID has already been used.")
         session.add(RequestReservation(tenant_id=tenant_id, request_id=request_id))
         try:
+            await session.flush()
+            if durable:
+                if workspace_key:
+                    await key_workspace(session, auth[1], "inference")
+                await resources.reserve(
+                    session,
+                    workspace=tenant_id,
+                    rid=request_id,
+                    account=workspace_key.creator_id if workspace_key else "service:" + tenant_id,
+                    credential=workspace_key.id if workspace_key else "service:" + tenant_id,
+                    provider=str(getattr(provider, "provider_name", type(provider).__name__)),
+                    generation=(len(raw) + (agent_limit or body["max_tokens"]))
+                    * (2 if not scrutiny and base_policy.model_routing.enabled else 1),
+                    evaluator=scrutiny.limits.reserve if scrutiny and scrutiny.judge else 0,
+                    policy=base_policy.cost_breaker,
+                )
             await session.commit()
+            if durable:
+                request.state.admitted = tenant_id
         except IntegrityError:
             raise HTTPException(409, "This request ID has already been reserved.") from None
 
@@ -357,7 +425,7 @@ async def _complete(request: Request, request_id: str):
     resolved_ms = elapsed(handler_start)
     # --- Cost circuit breaker (Scene 5): checked before any provider call. ---
     tokens = estimate_tokens(_prompt_text(body))
-    over_limit = not request.app.state.cost_breaker.check_and_record(
+    over_limit = not durable and not request.app.state.cost_breaker.check_and_record(
         tenant_id, tokens, policy.cost_breaker
     )
     if over_limit and not scrutiny:
@@ -472,6 +540,17 @@ async def _complete(request: Request, request_id: str):
         not isinstance(upstream_response, dict) or _message(upstream_response) is None
     ):
         error = ProviderError("Provider returned an invalid completion")
+    if (
+        error is None
+        and customer
+        and not held
+        and (
+            len(upstream_response["choices"]) != 1
+            or upstream_response["choices"][0].get("finish_reason")
+            not in (None, "stop", "tool_calls")
+        )
+    ):
+        error = ProviderError("Incomplete completion", "provider_incomplete", 502)
     if error is None and isinstance(upstream_response, dict):
         model_used = upstream_response.get("model") or first_model
     else:
@@ -862,7 +941,7 @@ async def _complete(request: Request, request_id: str):
     audit_start = time.perf_counter()
     async with sessionmaker() as session:
         ledger = AuditLedger(session)
-        await ledger.record(
+        event = await ledger.record(
             AuditRecord(
                 request_id=request_id,
                 tenant_id=tenant_id,
@@ -923,8 +1002,27 @@ async def _complete(request: Request, request_id: str):
                 commit=False,
             )
 
-        await session.commit()
+        if durable:
+            from ledger.receipt import archive
 
+            await archive(session, event)
+            await resources.finish(
+                session, tenant_id, request_id, "failed" if error and error.status >= 500 else "ok"
+            )
+        await session.commit()
+        request.state.committed = True
+        request.state.admitted = None
+
+    # A lifecycle change during a remote call must not allow release to a revoked key.
+    if workspace_key:
+        async with sessionmaker() as check:
+            current = await key_workspace(check, auth[1], "inference")
+            if (
+                current.policy != workspace.policy
+                or current.provider_secret != workspace.provider_secret
+                or await latest(check, current.id) != snapshot
+            ):
+                raise HTTPException(409, "Workspace settings changed during execution")
     if error is not None:
         if customer:
             from fastapi.responses import JSONResponse

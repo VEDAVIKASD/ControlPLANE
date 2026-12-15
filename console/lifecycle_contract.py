@@ -226,5 +226,6 @@ class Snapshot(Wire):
     handler: Timing
     provider: Timing
     governance: Timing
-    trend: list[Day] = Field(max_length=7)
+    preledger: int | None = None
+    trend: list[Day] = Field(max_length=31)
     history: list[Transition] = Field(max_length=10)
