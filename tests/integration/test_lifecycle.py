@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from console.lifecycle_contract import PATH, REASONS, Directory, Envelope
+from console.lifecycle_contract import PATH, REASONS, Directory, Envelope, signing_input
 from console.ops import core
 from ledger.audit import verify_chain
 from ledger.models import AuditEvent
@@ -191,7 +191,9 @@ def test_private_boundary(env, live):
 
         def send(data, extra=None, alter=False):
             raw = data.model_dump_json().encode()
-            sig = base64.b64encode(live.signing.sign(raw)).decode()
+            sig = base64.b64encode(
+                live.signing.sign(signing_input("https://testserver", raw))
+            ).decode()
             return private.post(
                 PATH,
                 content=raw + (b" " if alter else b""),
@@ -199,6 +201,7 @@ def test_private_boundary(env, live):
             )
 
         assert private.post(PATH, json={}).status_code == 403
+        assert send(envelope, {"host": "other.invalid"}).status_code == 403
         assert send(envelope, alter=True).status_code == 403
         assert send(envelope, {"origin": ORIGIN}).status_code == 403
         assert send(envelope.model_copy(update={"issued": now - 40})).status_code == 403
@@ -327,8 +330,8 @@ def test_atomicity_and_retry(env, live, monkeypatch):
     data = create(secrets.token_urlsafe(32))
     live.sql(f"REVOKE INSERT ON audit_events FROM {live.role}")
     assert cl.post(CHANGE, json=data).status_code == 503
-    assert not directory(cl)
     live.sql(f"GRANT INSERT ON audit_events TO {live.role}")
+    assert not directory(cl)
     from console.ops import lifecycle
 
     send = lifecycle.send
@@ -400,3 +403,19 @@ def test_service_identity_fail_closed(env, live, monkeypatch):
             assert env.client.post(CHANGE, json=create("secret")).status_code == 503
     assert directory(env.client) == []
     assert core.verify(env.sql("SELECT * FROM ops.audit ORDER BY seq"))
+
+
+def test_permission_drift_and_late_rollback(env, live):
+    cl = env.client
+    payload = create(secrets.token_urlsafe(32))
+    live.sql(f"GRANT SELECT(provider_secret) ON platform_workspaces TO {live.role}")
+    assert cl.post(CHANGE, json=payload).status_code == 503
+    live.sql(f"REVOKE SELECT(provider_secret) ON platform_workspaces FROM {live.role}")
+    live.sql("ALTER TABLE audit_events ADD CONSTRAINT reject_qa CHECK (kind <> 'lifecycle')")
+    assert cl.post(CHANGE, json=payload).status_code == 409
+    assert not directory(cl)
+    assert not live.sql(
+        "SELECT operation FROM platform_lifecycle_events WHERE operation=$1", payload["operation"]
+    )
+    live.sql("ALTER TABLE audit_events DROP CONSTRAINT reject_qa")
+    assert cl.post(CHANGE, json=payload).status_code == 200

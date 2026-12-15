@@ -63,20 +63,12 @@ def service(mp, staff):
             *sorted(Path("ledger/migrations").glob("00[1-4]*sql")),
         ]:
             await sql(file.read_text())
-        await sql(f"""GRANT SELECT(id,email,revision,lifecycle), INSERT, UPDATE(revision,lifecycle,password_hash,recovery_hash) ON platform_accounts TO {role};
-        GRANT SELECT,INSERT ON platform_organizations,platform_lifecycle_events TO {role};
-        GRANT SELECT(id,name,organization_id),INSERT,UPDATE(provider_secret) ON platform_workspaces TO {role};
-        GRANT SELECT,INSERT,DELETE ON platform_memberships,platform_lifecycle_nonces TO {role};
-        GRANT SELECT,INSERT,UPDATE,DELETE ON platform_activations TO {role};
-        GRANT SELECT(account_id),DELETE ON platform_sessions TO {role};
-        GRANT SELECT(issuer_id,workspace_id),DELETE ON platform_invitations TO {role};
-        GRANT SELECT(creator_id,workspace_id),UPDATE(revoked) ON platform_keys TO {role};
-        GRANT SELECT(id,hash),INSERT ON audit_events TO {role};
-        GRANT SELECT,INSERT,UPDATE,DELETE ON platform_activations,platform_accounts,
-        platform_organizations,platform_workspaces,platform_login_buckets,platform_memberships,
-        platform_keys,platform_sessions,platform_invitations TO {web};
-        GRANT SELECT,INSERT ON audit_events TO {web};
-        GRANT USAGE ON SEQUENCE audit_events_id_seq TO {role},{web};""")
+        await sql(
+            Path("lifecycle_service/grants.sql").read_text().replace("cp_lifecycle_preview", role)
+        )
+        await sql(
+            Path("lifecycle_service/web_grants.sql").read_text().replace("cp_lifecycle_web", web)
+        )
         assert not (
             await sql("SELECT has_database_privilege($1,$2,'CONNECT') allowed", staff.role, name)
         )[0]["allowed"]
@@ -112,8 +104,22 @@ def service(mp, staff):
             connect_args={"ssl": ca},
         )
 
+    async def verify_web():
+        from gateway import governance_preflight, lifecycle_preflight
+
+        async with engine(web, web_pw).connect() as conn:
+            for check in (
+                governance_preflight.MIGRATION,
+                governance_preflight.RESTRICTIONS,
+                lifecycle_preflight.CHECK,
+            ):
+                assert await conn.scalar(check) is True
+
+    asyncio.run(verify_web())
     signing = Ed25519PrivateKey.generate()
-    private = private_app(get_sessionmaker(engine(role, password)), signing.public_key())
+    private = private_app(
+        get_sessionmaker(engine(role, password)), signing.public_key(), "https://testserver"
+    )
     mp.setenv("OPS_LIFECYCLE_SIGNING_KEY", signing.private_bytes_raw().hex())
     mp.setattr(platform, "enabled", lambda: True)
     with socket.socket() as sock:
@@ -126,6 +132,7 @@ def service(mp, staff):
             "PATH": os.environ["PATH"],
             "HOME": os.environ["HOME"],
             "LIFECYCLE_PUBLIC_KEY": signing.public_key().public_bytes_raw().hex(),
+            "LIFECYCLE_LOCAL_PORT": os.environ["OPS_LIFECYCLE_PORT"],
             "LIFECYCLE_LOCAL_DB": f"postgresql+asyncpg://{role}:{password}@{host}:{port}/{name}",
             "LIFECYCLE_DATABASE_CA": os.environ["OPS_TEST_CA"],
         }

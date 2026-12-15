@@ -407,7 +407,7 @@ async def dispatch(request):
     if isinstance(cmd, CustomerChange):
         reason = cmd.reason + " " + reason + " " + str(cmd.account or "new")
     try:
-        result = await lifecycle.send(actor, cmd)
+        result = await lifecycle.send(actor, cmd, request.headers.getlist("x-vercel-oidc-token"))
     except Exception:  # noqa: BLE001 - keep transport and validation errors private
         await c.audit(request.state.db, actor["id"], "unknown." + cmd.action, subject, reason)
         return JSONResponse({"detail": "Check history before retrying."}, 503)
