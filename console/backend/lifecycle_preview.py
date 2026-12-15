@@ -41,7 +41,6 @@ COLUMNS = {
     "platform_workspaces": {
         "SELECT": "id name organization_id",
         "INSERT": "id name organization_id policy",
-        "UPDATE": "provider_secret",
     },
     "platform_memberships": {"SELECT": "account_id workspace_id"},
     "platform_activations": {"UPDATE": "digest expires_at"},
@@ -85,6 +84,31 @@ async def verify(db, database=DATABASE, role=ROLE, host=HOST):
     )
     if not ok:
         raise RuntimeError("Database identity rejected")
+    # Bind the trigger to the isolated database owner, exact function body and runtime.
+    guard = await db.scalar(
+        text("""
+        SELECT count(*)=1 FROM pg_trigger t
+        JOIN pg_proc p ON p.oid=t.tgfoid
+        JOIN pg_roles r ON r.oid=p.proowner
+        JOIN pg_database d ON d.datdba=r.oid AND d.datname=current_database()
+        WHERE t.tgrelid='public.platform_accounts'::regclass
+          AND t.tgname='lifecycle_clear_owned_bindings' AND t.tgenabled IN ('O','A')
+          AND t.tgtype=17 AND t.tgdeferrable AND t.tginitdeferred
+          AND t.tgnargs=1 AND t.tgargs=convert_to(current_user::text,'UTF8') || decode('00','hex')
+          AND t.tgqual IS NULL AND t.tgattr=''::int2vector
+          AND p.oid='public.lifecycle_clear_owned_bindings()'::regprocedure
+          AND p.prolang=(SELECT oid FROM pg_language WHERE lanname='plpgsql')
+          AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace='public'::regnamespace
+              AND relkind IN ('r','p') AND relowner<>r.oid)
+          AND p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog, pg_temp']
+          AND NOT has_function_privilege(p.oid,'EXECUTE')
+          AND NOT (r.rolcanlogin OR r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR r.rolbypassrls)
+          AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member=r.oid)
+          AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='9604e9b55641051f62d762c7337b979c46200e2a48ff7e511c734ff9cfc8507f'
+    """)
+    )
+    if not guard:
+        raise RuntimeError("Terminal guard rejected")
     rows = await db.execute(
         text("""
         SELECT c.relname, a.attname, p,

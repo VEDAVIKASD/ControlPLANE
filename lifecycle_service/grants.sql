@@ -3,7 +3,7 @@ BEGIN;
 GRANT USAGE ON SCHEMA public TO cp_lifecycle_preview;
 GRANT SELECT(id,email,revision,lifecycle), INSERT, UPDATE(revision,lifecycle,password_hash,recovery_hash) ON platform_accounts TO cp_lifecycle_preview;
 GRANT SELECT,INSERT ON platform_organizations,platform_lifecycle_events TO cp_lifecycle_preview;
-GRANT SELECT(id,name,organization_id),INSERT(id,name,organization_id,policy),UPDATE(provider_secret) ON platform_workspaces TO cp_lifecycle_preview;
+GRANT SELECT(id,name,organization_id),INSERT(id,name,organization_id,policy) ON platform_workspaces TO cp_lifecycle_preview;
 GRANT SELECT(account_id,workspace_id),INSERT,DELETE ON platform_memberships TO cp_lifecycle_preview;
 GRANT SELECT,INSERT,DELETE ON platform_lifecycle_nonces TO cp_lifecycle_preview;
 GRANT SELECT,INSERT,UPDATE(digest,expires_at),DELETE ON platform_activations TO cp_lifecycle_preview;

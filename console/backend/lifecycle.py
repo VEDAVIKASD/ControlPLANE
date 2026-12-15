@@ -202,7 +202,6 @@ async def apply(db, envelope):
         owned = select(Workspace.id).join(Organization).where(Organization.owner_id == uid)
         wid = await db.scalar(owned.order_by(Workspace.id).limit(1))
         require(wid)
-        account.revision += 1
         if action == "offboard":
             await invalidate(db, uid, owned)
             await db.execute(
@@ -215,12 +214,7 @@ async def apply(db, envelope):
                 .execution_options(synchronize_session=False)
                 .where(or_(Membership.account_id == uid, Membership.workspace_id.in_(owned)))
             )
-            await db.execute(
-                update(Workspace)
-                .execution_options(synchronize_session=False)
-                .where(Workspace.id.in_(owned))
-                .values(provider_secret=None)
-            )
+            # Clearing is deferred until the database verifies both offboarding records.
             account.password_hash = dummy_password_hash
             account.recovery_hash = digest(secrets.token_urlsafe(32))
             account.lifecycle = "offboarded"
@@ -253,6 +247,7 @@ async def apply(db, envelope):
             else:
                 require(action in {"organization", "workspace"})
                 wid = await add_space(db, uid, cmd)
+        account.revision += 1
     event = LifecycleEvent(
         operation=operation,
         fingerprint=fingerprint,

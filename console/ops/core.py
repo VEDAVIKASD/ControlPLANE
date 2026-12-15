@@ -7,9 +7,10 @@ import re
 import secrets
 import time
 from contextlib import asynccontextmanager
+from types import MappingProxyType
 from typing import Literal
 from urllib.parse import unquote
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import asyncpg
 from cryptography.fernet import Fernet
@@ -19,6 +20,23 @@ from . import preflight
 
 Role = Literal["viewer", "support", "provisioning_admin", "security_admin"]
 ADMIN = "security_admin"
+# One run only. Identifiers are public designations, never authenticators.
+QA = MappingProxyType(
+    {
+        "gate-a-v-7f31@example.invalid": (UUID("ee765e67-bad1-45a6-a68a-1e67673117ee"), "viewer"),
+        "gate-a-s-7f31@example.invalid": (UUID("b025363a-2b18-4323-b001-560ce67e6942"), "support"),
+        "gate-a-p-7f31@example.invalid": (
+            UUID("98ff52fb-ac27-467e-9c4c-7cbd2d34ea5e"),
+            "provisioning_admin",
+        ),
+    }
+)
+
+
+def synthetic(row):
+    return QA.get(row["email"]) == (row["id"], row["role"])
+
+
 LOCK = 55780015
 IDLE = 900
 LIFE = 28800
@@ -130,6 +148,8 @@ async def provision(
     """Caller holds transaction lock and has verified operator authority."""
     if len(email) > 254 or not re.fullmatch(EMAIL, email):
         raise ValueError("Invalid address")
+    if email in QA and (bootstrap or (not recover and role != QA[email][1])):
+        raise ValueError("Reserved QA identity")
     if bootstrap and await db.fetchval("SELECT EXISTS(SELECT FROM ops.staff)"):
         raise ValueError("Already initialized")
     if recover or bootstrap:
@@ -143,7 +163,7 @@ async def provision(
         uid = await db.fetchval(
             """UPDATE ops.staff SET state='pending',ticket=$2,deadline=$3,
             revision=revision+1,password_hash=NULL,factor=NULL,last_step=-1
-            WHERE email=$1 AND state!='suspended' RETURNING id""",
+            WHERE email=$1 AND state!='suspended' AND revision>0 RETURNING id""",
             email,
             ticket_digest,
             now() + ENROLL,
@@ -153,7 +173,7 @@ async def provision(
         await db.execute("DELETE FROM ops.sessions WHERE staff_id=$1", uid)
         action = "reset_factors"
     else:
-        uid = uuid4()
+        uid = QA[email][0] if email in QA else uuid4()
         await db.execute(
             """INSERT INTO ops.staff(id,email,role,state,ticket,deadline)
             VALUES($1,$2,$3,'pending',$4,$5)""",

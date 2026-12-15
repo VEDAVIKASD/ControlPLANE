@@ -419,3 +419,92 @@ def test_permission_drift_and_late_rollback(env, live):
     )
     live.sql("ALTER TABLE audit_events DROP CONSTRAINT reject_qa")
     assert cl.post(CHANGE, json=payload).status_code == 200
+
+
+def test_binding_guard(env, live):
+    import asyncio
+
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    cl = env.client
+    first, other = [
+        cl.post(CHANGE, json=create(secrets.token_urlsafe(32), address)).raise_for_status().json()
+        for address in (EMAIL, "second@example.test")
+    ]
+    live.sql("UPDATE platform_workspaces SET provider_secret='synthetic'")
+    grants = live.sql(
+        """SELECT
+        has_column_privilege($1,'platform_workspaces','provider_secret','SELECT,INSERT,UPDATE'),
+        has_function_privilege($1,'public.lifecycle_clear_owned_bindings()','EXECUTE'),
+        has_function_privilege($2,'public.lifecycle_clear_owned_bindings()','EXECUTE'),
+        (SELECT proowner=$3::regrole AND prosecdef FROM pg_proc
+           WHERE oid='public.lifecycle_clear_owned_bindings()'::regprocedure)""",
+        live.role,
+        live.web,
+        live.owner,
+    )
+    assert tuple(grants[0]) == (False, False, False, True)
+
+    async def denied(engine, stmt):
+        with pytest.raises(DBAPIError) as error:
+            async with engine.begin() as db:
+                await db.execute(text(stmt))
+        assert error.value.orig.sqlstate == "42501"
+
+    for value in ("NULL", "'replacement'"):
+        asyncio.run(
+            denied(live.receiver_engine, f"UPDATE platform_workspaces SET provider_secret={value}")
+        )
+    for engine in [live.receiver_engine, live.web_engine]:
+        asyncio.run(
+            denied(
+                engine, "UPDATE platform_accounts SET lifecycle='offboarded', revision=revision+1"
+            )
+        )
+
+    def bound():
+        return {
+            r["id"]
+            for r in live.sql(
+                "SELECT id FROM platform_workspaces WHERE provider_secret=$1", "synthetic"
+            )
+        }
+
+    cl.post(CHANGE, json=change("suspend", directory(cl, EMAIL)[0])).raise_for_status()
+    assert bound() == {first["workspace"], other["workspace"]}
+    data = change("offboard", directory(cl, EMAIL)[0])
+    live.sql(
+        "ALTER TABLE platform_workspaces ADD CONSTRAINT keep_qa CHECK(provider_secret IS NOT NULL)"
+    )
+    assert cl.post(CHANGE, json=data).status_code in (409, 503)
+    assert directory(cl, EMAIL)[0]["state"] == "suspended"
+    assert bound() == {first["workspace"], other["workspace"]}
+    for table, col in (("platform_lifecycle_events", "operation"), ("audit_events", "request_id")):
+        assert not live.sql(f"SELECT 1 FROM {table} WHERE {col}=$1", data["operation"])
+    live.sql("ALTER TABLE platform_workspaces DROP CONSTRAINT keep_qa")
+    for _ in range(2):
+        cl.post(CHANGE, json=data).raise_for_status()
+    assert bound() == {other["workspace"]}
+    assert len(live.sql("SELECT 1 FROM audit_events WHERE request_id=$1", data["operation"])) == 1
+    asyncio.run(
+        denied(
+            live.receiver_engine,
+            "UPDATE platform_accounts SET lifecycle='active' WHERE lifecycle='offboarded'",
+        )
+    )
+    assert core.verify(env.sql("SELECT * FROM ops.audit ORDER BY seq"))
+
+
+def test_terminal_preflight_drift(env, live):
+    cl = env.client
+    data = create(secrets.token_urlsafe(32))
+    live.sql(f"GRANT UPDATE(provider_secret) ON platform_workspaces TO {live.role}")
+    assert cl.post(CHANGE, json=data).status_code == 503
+    live.sql(f"REVOKE UPDATE(provider_secret) ON platform_workspaces FROM {live.role}")
+    live.sql("ALTER TABLE platform_accounts DISABLE TRIGGER lifecycle_clear_owned_bindings")
+    assert cl.post(CHANGE, json=data).status_code == 503
+    live.sql("ALTER TABLE platform_accounts ENABLE TRIGGER lifecycle_clear_owned_bindings")
+    assert not directory(cl)
+    live.sql("ALTER FUNCTION public.lifecycle_clear_owned_bindings() RESET search_path")
+    assert cl.post(CHANGE, json=data).status_code == 503

@@ -36,6 +36,7 @@ def service(mp, staff):
     name = "customer_test_" + suffix
     role = "lifecycle_" + suffix
     web = "web_" + suffix
+    owner = "lc_owner_" + suffix
     web_pw = secrets.token_urlsafe(32)
     password = secrets.token_urlsafe(32)
     root = Path(os.environ["OPS_TEST_PG_PASSWORD_FILE"]).read_text().strip()
@@ -52,7 +53,8 @@ def service(mp, staff):
             await conn.close()
 
     async def setup():
-        await sql(f"CREATE DATABASE {name}", database="postgres")
+        await sql(f"CREATE ROLE {owner} NOLOGIN", database="postgres")
+        await sql(f"CREATE DATABASE {name} OWNER {owner}", database="postgres")
         await sql(f"""REVOKE ALL ON DATABASE {name} FROM PUBLIC;
             CREATE ROLE {role} LOGIN PASSWORD '{password}';
             CREATE ROLE {web} LOGIN PASSWORD '{web_pw}';
@@ -62,7 +64,16 @@ def service(mp, staff):
             Path("ledger/schema.sql"),
             *sorted(Path("ledger/migrations").glob("00[1-4]*sql")),
         ]:
-            await sql(file.read_text())
+            await sql(f"SET ROLE {owner};" + file.read_text())
+        await sql(
+            f"SET ROLE {owner};"
+            + Path("lifecycle_service/offboarding.sql")
+            .read_text()
+            .replace("cp_lifecycle_preview", role)
+            .replace("cp_lifecycle_web", web)
+            .replace("cp_lifecycle_owner", owner)
+            .replace("controlplane_lifecycle_qa", name)
+        )
         await sql(
             Path("lifecycle_service/grants.sql").read_text().replace("cp_lifecycle_preview", role)
         )
@@ -187,6 +198,10 @@ def service(mp, staff):
                     signing=signing,
                     sql=lambda *args: asyncio.run(sql(*args)),
                     role=role,
+                    web=web,
+                    owner=owner,
+                    receiver_engine=engine(role, password),
+                    web_engine=engine(web, web_pw),
                 )
         finally:
             process.terminate()

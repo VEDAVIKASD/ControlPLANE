@@ -26,6 +26,7 @@ type Staff = {
   email: string;
   role: Role;
   state: string;
+  synthetic?: boolean;
   revision: number;
 };
 type User = Omit<Staff, "state"> & {
@@ -706,11 +707,20 @@ export default function Operations() {
                         </p>
                         {person.id === user.id ? (
                           <p>Self-management is restricted.</p>
+                        ) : person.revision < 0 ? (
+                          <p>Retired permanently. Authentication material cleared.</p>
                         ) : (
                           <>
+                            {person.synthetic && (
+                              <button onClick={() => ask({
+                                label: "Permanently retire QA identity " + person.email,
+                                path: "staff/" + person.id + "/retire",
+                                body: { revision: person.revision },
+                              })}>Retire QA identity permanently</button>
+                            )}
                             {person.state === "active" && (
                               <>
-                                <form
+                                {!person.synthetic && <form
                                   key={person.id}
                                   onSubmit={submit((d) =>
                                     change("role", String(d.get("role"))),
@@ -726,7 +736,7 @@ export default function Operations() {
                                     </select>
                                   </label>
                                   <button>Change role</button>
-                                </form>
+                                </form>}
                                 <button onClick={() => change("revoke")}>
                                   Revoke all sessions
                                 </button>
@@ -939,7 +949,7 @@ export default function Operations() {
                       <option value="" disabled>
                         Choose reason
                       </option>
-                      {reasons.map((r) => (
+                      {(task.path.endsWith("/retire") ? ["offboarding"] : reasons).map((r) => (
                         <option key={r} value={r}>
                           {r.replaceAll("_", " ")}
                         </option>
