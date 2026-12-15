@@ -9,6 +9,12 @@ from . import core, preflight
 
 async def execute(args):
     bootstrap = args.command == "bootstrap"
+    if (
+        preflight.QA_ONLY
+        and args.email.lower() != preflight.QA_ADMIN
+        and (bootstrap or args.email.lower() not in core.QA)
+    ):
+        raise ValueError("Synthetic accounts only")
     if not args.confirm or (not bootstrap and not args.identity_verified):
         raise ValueError("Confirmation required")
     reason = core.Change(

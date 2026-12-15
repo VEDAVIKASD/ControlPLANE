@@ -19,11 +19,13 @@ from console.ops.standalone import create_app
 
 ORIGIN = preflight.ORIGIN
 HEAD = {"origin": ORIGIN, "x-cp-ops": "1"}
-ADMIN = "admin@example.test"
+ADMIN = preflight.QA_ADMIN
 JUST = {"confirm": True, "reference": "QA-123", "reason": "access_review"}
 
 
-def lab(tmp, mp):
+def lab(tmp, mp, *, general=True):
+    if general:  # Retain legacy non-QA staff regressions on disposable databases.
+        mp.setattr(preflight, "QA_ONLY", False)
     suffix = uuid4().hex
     name = "ops_test_" + suffix
     role = "staff_" + suffix

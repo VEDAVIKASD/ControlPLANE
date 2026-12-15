@@ -188,3 +188,31 @@ def test_six_denials_and_retirement(staff):
         assert core.verify(events)
         assert len([e for e in events if e["action"] == "retire_qa"]) == 3
         print("Local chain", len(events), events[-1]["hash"])
+
+
+def test_isolated_admin_and_invitations(tmp_path, monkeypatch):
+    from console.ops import preflight
+
+    assert preflight.QA_ONLY
+    assert preflight.DATABASE == "controlplane_ops_qa"
+    for db, role in [
+        ("controlplane_internal_operations", "cp_ops_qa_preview"),
+        ("controlplane_ops_qa", "cp_ops_preview"),
+    ]:
+        with pytest.raises(RuntimeError):
+            preflight.endpoint(f"postgresql://{role}:example@{preflight.HOST}/{db}", preflight.ROLE)
+    for staff in lab(tmp_path, monkeypatch, general=False):
+        with pytest.raises(ValueError):
+            staff.issue(email="other@example.invalid")
+        enroll(staff)
+        assert (
+            staff.client.post(
+                ROOT + "staff",
+                json={**JUST, "email": "ordinary@example.invalid", "role": "security_admin"},
+            ).status_code
+            == 403
+        )
+        for email, (_, role) in core.QA.items():
+            path, _ = invite(staff, email, role)
+            staff.client.post(path + "/retire", json={**RETIRE, "revision": 1}).raise_for_status()
+        assert core.verify(staff.sql("SELECT * FROM ops.audit ORDER BY seq"))

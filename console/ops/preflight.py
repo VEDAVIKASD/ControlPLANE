@@ -12,11 +12,13 @@ from cryptography.fernet import Fernet
 
 HOST = "ep-dry-meadow-aqe53e4h.c-8.us-east-1.aws.neon.tech"
 PORT = 5432
-DATABASE = "controlplane_internal_operations"
-ROLE = "cp_ops_preview"
-OWNER = "cp_ops_owner"
-OPERATOR = "cp_ops_operator"
+DATABASE = "controlplane_ops_qa"
+ROLE = "cp_ops_qa_preview"
+OWNER = "cp_ops_qa_owner"
+OPERATOR = "cp_ops_qa_operator"
 ORIGIN = "https://cp-ops-git-qa-staff-retirement-tle-error.vercel.app"
+QA_ADMIN = "gate-a-admin-7f31@example.invalid"
+QA_ONLY = True  # Build constant. Never configured by a request or environment.
 BRANCH = "qa/staff-retirement"
 
 
@@ -126,14 +128,14 @@ async def inspect(db):
           AND NOT EXISTS(SELECT FROM pg_auth_members WHERE member=r.oid)
           AND NOT EXISTS(SELECT FROM pg_namespace WHERE has_schema_privilege(oid,'CREATE'))
           AND NOT has_database_privilege(current_database(),'CREATE,TEMP')
-          AND NOT EXISTS(SELECT FROM pg_database WHERE datname='controlplane_governance_activation'
+          AND NOT EXISTS(SELECT FROM pg_database WHERE datname IN ('controlplane_governance_activation','controlplane_internal_operations')
                          AND has_database_privilege(oid,'CONNECT'))
           AND EXISTS(SELECT FROM pg_roles WHERE rolname=$3 AND NOT rolcanlogin
                      AND NOT (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
           AND EXISTS(SELECT FROM pg_database d WHERE datname=$1 AND pg_get_userbyid(datdba)=$3
                      AND NOT EXISTS (SELECT FROM aclexplode(coalesce(d.datacl,acldefault('d',d.datdba)))
                                      WHERE grantee=0 OR (grantee=r.oid AND is_grantable)))
-          AND NOT EXISTS(SELECT FROM pg_roles WHERE rolname='cp_governance_preview'
+          AND NOT EXISTS(SELECT FROM pg_roles WHERE rolname IN ('cp_governance_preview','cp_ops_preview','cp_ops_operator','cp_ops_owner')
                       AND has_database_privilege(oid,current_database(),'CONNECT'))
           AND EXISTS(SELECT FROM pg_namespace WHERE nspname='ops' AND pg_get_userbyid(nspowner)=$3
                      AND has_schema_privilege(oid,'USAGE')

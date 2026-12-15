@@ -272,6 +272,8 @@ async def directory(request: Request):
 
 @router.post("/staff")
 async def invite(request: Request, data: Invite):
+    if c.preflight.QA_ONLY and data.email not in c.QA:
+        raise HTTPException(403, "Synthetic invitations only.")
     if data.email in c.QA and data.role != c.QA[data.email][1]:
         raise HTTPException(409, "Reserved QA identity.")
     try:
