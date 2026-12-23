@@ -62,6 +62,10 @@ export default function Auth({
         ) : (
           <>
             <h1>{title}</h1>
+            {mode === "login" && <p><a href="/demo">View synthetic demo without signing in</a></p>}
+            {process.env.NEXT_PUBLIC_LOCAL_REHEARSAL === "1" && (
+              <p>Local rehearsal · Use owner@example.test and the temporary password you chose at launch.</p>
+            )}
             {query.has("expired") && (
               <p>Your session ended. Please sign in again.</p>
             )}

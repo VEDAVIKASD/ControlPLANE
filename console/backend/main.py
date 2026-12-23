@@ -28,7 +28,6 @@ rather than inferred from which fields are set.
 from __future__ import annotations
 
 import html
-import json
 import os
 import re
 import uuid
@@ -37,27 +36,26 @@ from datetime import UTC, datetime
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from bench.metrics.metrics import percentile
-from fastapi.responses import JSONResponse
-
+from console.backend.customer import router as customer_router
+from console.backend.platform import router as platform_router
+from console.backend.workspace_scope import console_scope
+from gateway import governance_preflight, lifecycle_preflight, preview_preflight
+from gateway.access import hosted, principal
 from gateway.platform_access import session_account
 from gateway.preview import unbound_preview
-from gateway.access import hosted, principal
-from console.backend.platform import router as platform_router
-from console.backend.customer import router as customer_router
-from console.backend.workspace_scope import console_scope
-from ledger.receipt import sign_receipt, verification_key
 from ledger.audit import AuditLedger, AuditRecord, verify_chain
-from gateway import governance_preflight, preview_preflight
 from ledger.db import get_engine, get_sessionmaker
 from ledger.models import AuditEvent, TenantSetting
+from ledger.receipt import original_proof, public_keys, verification_key
 from policy.loader import load_all_policies
 from policy.recalibration import suggest_recalibration
 
@@ -112,6 +110,7 @@ class DemoRequestSubmission(BaseModel):
 
 import asyncio
 import smtplib
+import ssl
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
@@ -120,7 +119,7 @@ RESEND_API_URL = "https://api.resend.com/emails"
 
 async def _send_resend_email(*, to: str, subject: str, html_body: str, text_body: str, reply_to: str | None = None) -> None:
     """Sends email via direct SMTP (e.g. Gmail App Password) if configured,
-    or via Resend API. Falls back to mock logging in dev."""
+    or via Resend API. Fails closed on missing configuration."""
     smtp_user = os.environ.get("SMTP_USER")
     smtp_password = os.environ.get("SMTP_PASSWORD")
     if smtp_user and smtp_password:
@@ -138,12 +137,11 @@ async def _send_resend_email(*, to: str, subject: str, html_body: str, text_body
 
         def _sync_send():
             with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
-                server.starttls()
+                server.starttls(context=ssl.create_default_context())
                 server.login(smtp_user, smtp_password)
                 server.send_message(msg)
 
         await asyncio.to_thread(_sync_send)
-        print(f"[demo-request] Sent real email via SMTP to {to}")
         return
 
     api_key = os.environ.get("RESEND_API_KEY")
@@ -159,12 +157,11 @@ async def _send_resend_email(*, to: str, subject: str, html_body: str, text_body
                 headers={"Authorization": f"Bearer {api_key}"},
                 json=payload,
             )
-        if response.status_code >= 400:
-            raise RuntimeError(f"Resend API returned {response.status_code}: {response.text}")
-        print(f"[demo-request] Sent email via Resend to {to}")
+        if not response.is_success:
+            raise RuntimeError("Mail delivery failed")
         return
 
-    print(f"[demo-request:dev] Mock email to {to}: {subject}")
+    raise RuntimeError("Mail delivery unavailable")
 
 
 def _demo_request_emails(body: DemoRequestSubmission, submitted_at: str) -> tuple[str, str, str, str]:
@@ -217,7 +214,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.engine = engine or get_engine()
-        if governance_preflight.applies(app.state.engine.url):
+        if governance_preflight.applies(app.state.engine.url) or lifecycle_preflight.applies(app.state.engine.url):
             await preview_preflight.check_preview(app.state.engine)
         app.state.sessionmaker = get_sessionmaker(app.state.engine)
         yield
@@ -233,7 +230,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins,
-        allow_credentials=True if cors_origins != ["*"] else False,
+        allow_credentials=cors_origins != ["*"],
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -243,7 +240,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
-        if request.url.path.startswith("/api/platform/"):
+        if request.url.path.startswith(("/api/platform/", "/api/demo-request")):
             return JSONResponse({"detail": "Invalid request fields."}, status_code=422,
                                 headers={"Cache-Control": "private, no-store"})
         return await request_validation_exception_handler(request, exc)
@@ -264,7 +261,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
     async def submit_demo_request(body: DemoRequestSubmission):
         """Showcase lead capture (the "Request a Demo" form) -- sends a
         notification email to the sales inbox and a confirmation email to
-        the visitor, via Resend. Lead is always safely captured and logged."""
+        the visitor, via Resend. Do not retain a local copy."""
         notify_to = os.environ.get("DEMO_NOTIFICATION_EMAIL")
         if not notify_to:
             raise HTTPException(status_code=503, detail="Demo request intake is not configured")
@@ -282,32 +279,8 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
                 text_body=notification_text,
                 reply_to=body.work_email,
             )
-        except (RuntimeError, httpx.HTTPError) as exc:
-            exc_str = str(exc)
-            if "not verified" in exc_str or "403" in exc_str:
-                pass
-            else:
-                print(f"[demo-request] notification email failed: {exc}")
-                raise HTTPException(
-                    status_code=502, detail="Could not submit your request right now. Please try again shortly."
-                ) from exc
-
-        # Persist lead locally so you can view all submissions in data/demo_leads.json
-        try:
-            leads_file = os.path.join(os.path.dirname(__file__), "..", "..", "data", "demo_leads.json")
-            leads_data = []
-            if os.path.exists(leads_file):
-                with open(leads_file, "r") as f:
-                    try:
-                        leads_data = json.load(f)
-                    except Exception:
-                        leads_data = []
-            leads_data.append({**body.model_dump(), "submitted_at": submitted_at})
-            with open(leads_file, "w") as f:
-                json.dump(leads_data, f, indent=2)
-            print(f"[demo-request] Saved lead to data/demo_leads.json: {body.name} ({body.work_email}) - {body.company}")
-        except Exception as e:
-            print(f"[demo-request] Error saving lead to file: {e}")
+        except (RuntimeError, httpx.HTTPError, OSError, ValueError):
+            raise HTTPException(502,"Could not submit your request right now. Please try again shortly.") from None
 
         try:
             await _send_resend_email(
@@ -317,8 +290,8 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
                 text_body=confirmation_text,
                 reply_to=notify_to,
             )
-        except Exception as exc:
-            pass
+        except (RuntimeError, httpx.HTTPError, OSError, ValueError):
+            return {"status": "received"}  # Notification delivered, confirmation optional.
 
         return {"status": "received"}
 
@@ -467,7 +440,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
                     ).distinct()
                 )
                 recorded = {row[0] for row in result.all() if row[0]}
-        except Exception:
+        except Exception:  # noqa: BLE001 - redact backend details
             raise HTTPException(status_code=503, detail="Audit database unavailable") from None
 
         return sorted((configured | recorded) & {scope}) if scope else sorted(configured | recorded)
@@ -681,7 +654,7 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
         key = verification_key()
         if key is None:
             raise HTTPException(503, "Receipt signing unavailable.")
-        return {"algorithm": "Ed25519", "public_key": key}
+        return {"algorithm": "Ed25519", "public_key": key, "keys": public_keys()}
 
     @app.get("/api/events/{request_id}/verification")
     async def verify_receipt(request: Request, request_id: str):
@@ -700,7 +673,10 @@ def create_app(*, engine: AsyncEngine | None = None) -> FastAPI:
                 AuditEvent.id <= event_id).order_by(AuditEvent.id).limit(10001))).all()
             status = "unavailable" if len(prefix) > 10000 else (
                 "verified" if prefix and prefix[-1].id == event_id and verify_chain(prefix) else "failed")
-        signed = sign_receipt(prefix[-1]) if status == "verified" else None
+            try:
+                signed = await original_proof(session, prefix[-1]) if status == "verified" else None
+            except (ValueError, KeyError, TypeError):
+                signed, status = None, "failed"
         return {**({"signed_receipt": signed} if signed else {}),
                 "request_id": request_id, "persisted": True, "chain": status,
                 "decision": prefix[-1].decision if status == "verified" else None, "tenant_id": event_tenant}

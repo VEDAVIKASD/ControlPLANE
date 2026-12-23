@@ -123,3 +123,12 @@
 .cp-scrutiny-head span{font:10px var(--font-mono);color:#69768c;}
 @media (max-width: 900px){.cp-console-topbar{padding:10px 14px}.cp-brand-sub,.cp-live{display:none}.cp-main{padding:24px 14px 40px}.cp-metrics{grid-template-columns:repeat(2,1fr)}.cp-two-col{grid-template-columns:1fr}.cp-page-head{align-items:flex-start;flex-direction:column}.cp-footer{flex-direction:column;align-items:flex-start}.cp-search input{width:140px}}
 @media (max-width: 560px){.cp-top-actions select{min-width:110px}.cp-metrics{grid-template-columns:1fr 1fr;gap:8px}.cp-metric{padding:13px}.cp-value{font-size:20px}.cp-risk-copy{align-items:flex-start;flex-direction:column}.cp-scale{gap:8px;align-items:flex-start;flex-direction:column}.cp-table-tools{width:100%}.cp-panel-head{align-items:flex-start;padding:11px 12px;min-height:48px}.cp-table-tools{justify-content:flex-end}.cp-search{flex:1}.cp-search input{width:100%}.cp-drawer{padding:16px}.cp-meta-grid{grid-template-columns:1fr}}
+
+@media (max-width: 640px) {
+  .cp-console-shell .cp-console-topbar { flex-wrap: wrap; gap: 8px; }
+  .cp-console-shell .cp-top-actions { width: 100%; }
+  .cp-console-shell .cp-top-actions select { flex: 1; min-width: 0; }
+  .cp-console-shell .cp-brand-title span { display: none; }
+  .cp-console-shell .cp-top-actions .cp-live { display: flex; }
+  .cp-console-shell .cp-tabs { flex-wrap: wrap; }
+}

@@ -1,3 +1,15 @@
+# Phase 5D · Draft PR #13 recovered and extended
+
+15 December 2026. Continued feature/production-hardening from c18167642f767fd7194adcd4096e50b6b1076ee7 on the accepted #12 parent. The second revision adds original receipt retrieval and a migration boundary, tighter role and budget checks, static credential isolation, dependency remediation and a two-instance load rehearsal. Review [readiness and migration requirements](PRODUCTION_READINESS.md) and [local evidence](QA_REPORT.md) together. The unpublished local migration 006 changed within the draft. No hosted migration was performed. Gate B remains pending and the isolated rehearsal correction is unchanged.
+
+# Phase 5D · Local engineering review
+
+14 December 2026. The draft stack continues from #12 at `545181224e193df607cab4aa64a7a014ef7afae7` on feature/production-hardening. No later Phase 5D branch was present at recovery. [Production readiness](PRODUCTION_READINESS.md) records the security findings, migration 006, admission and recovery controls. [QA evidence](QA_REPORT.md) covers local tests only.
+
+The owner reports Phase 5A restricted database login activation complete. Do not repeat provisioning. Gate B hosted acceptance remains pending. Phases 5B, 5C and 5D remain local. Phase 4B HQ data and the Phase 4C preview are outside this change. FE-HOTSPOTS stays isolated on rehearsal. Automatic deployment is disabled for this branch. No merge, hosted migration, deployment, credential rotation or live inference is authorized by this checkpoint.
+
+Earlier entries below describe historical revisions.
+
 # Phase 5C · Operational monitoring and management · Local implementation
 
 14 December 2026. Draft stack #9 → #10 → #11 → `feature/operational-monitoring`. PR #10 ends at `6d166ac4cc3128df34c8a19c7020505d10a7a04f`. The direct child and Phase 5C base is PR #11 at `ac8265c857b35e0dd5b8abc5ab0cd3b23e733b0c`. Both were unmerged drafts without formal GitHub reviews at inspection. Phase 5B is retained, including its local-only service guard.
@@ -7,6 +19,10 @@ The standalone staff console now provides platform and workspace monitoring, a s
 Phase 5A hosting eligibility and Phase 5B deployment remain deferred. There is no hosted Phase 5C endpoint. No infrastructure, credential or customer data changes were made.
 
 Separate frontend defect FE-HOTSPOTS: React/Drei nested root teardown on landing-page scroll. The existing local rehearsal fix `f946821bfd311801630544bf46c3e51353bf031d` on `local/demo-readiness` keeps labels in the page React tree. Its two-file diff applies cleanly to this base. It remains separate and is not included in the operations stack.
+
+# 15 December 2026 · Phase 5B Preview preparation
+
+[Hosted activation gates, deployment isolation, custody and rollback](LIFECYCLE_PREVIEW.md) supersede earlier local-only and deferred-hosting instructions below. Phase 5A is hosted at 6711729 with synthetic write restrictions still pending. PR #11 incorporates that source through 108d444. The reported cb8d830 object was unavailable locally and on GitHub. The transport changes were reconstructed in 7bf02f7 (local build b2ac37d, identical Git tree). No new hosted service, migration, staff account or customer writes authorized by this document. No 5B hosted acceptance.
 
 ---
 

@@ -17,3 +17,4 @@ build/
 .DS_Store
 data/demo_leads.json
 
+.venv-win/

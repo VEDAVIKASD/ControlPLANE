@@ -168,7 +168,9 @@ export function Integration() {
               .join(", ") || "No permissions"}{" "}
             · <a href="/console/policies#governance">Review permissions</a>
           </p>
-          {manager ? (
+          {process.env.NEXT_PUBLIC_LOCAL_REHEARSAL === "1" ? (
+            <p>Provider connections are disabled in this rehearsal.</p>
+          ) : manager ? (
             <>
               <form
                 onSubmit={a.form(async (f) => {
@@ -215,7 +217,12 @@ export function Integration() {
             <p>Ask your workspace administrator to manage this connection.</p>
           )}
         </Panel>
-        <Panel title="Connect your provider">
+        {process.env.NEXT_PUBLIC_LOCAL_REHEARSAL === "1" ? (
+          <Panel title="Local simulation">
+            <p>Try governance without a provider key. All examples use synthetic data.</p>
+            <a href="/#gateway-demo">Run the gateway demo →</a>
+          </Panel>
+        ) : <Panel title="Connect your provider">
           <ol className="instructions">
             <li>
               Get a Gemini Developer API key for your approved Google project.
@@ -230,7 +237,7 @@ export function Integration() {
             </li>
           </ol>
           <a href="/console/api-keys">Manage API keys →</a>
-        </Panel>
+        </Panel> }
       </div>
     </>
   );

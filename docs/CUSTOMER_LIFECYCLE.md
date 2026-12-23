@@ -1,3 +1,9 @@
+# 15 December 2026 · Phase 5B Preview preparation
+
+[Hosted activation gates, deployment isolation, custody and rollback](LIFECYCLE_PREVIEW.md) supersede earlier local-only and deferred-hosting instructions below. Phase 5A is hosted at 6711729 with synthetic write restrictions still pending. PR #11 incorporates that source through 108d444. The reported cb8d830 object was unavailable locally and on GitHub. The transport changes were reconstructed in 7bf02f7 (local build b2ac37d, identical Git tree). No new hosted service, migration, staff account or customer writes authorized by this document. No 5B hosted acceptance.
+
+---
+
 # Phase 5B · Local customer lifecycle
 
 This branch stacks on the accepted Phase 5A source at `6d166ac4cc3128df34c8a19c7020505d10a7a04f`. Hosted Phase 5A Gate B is deferred. The Phase 5A deployment proposal describes an earlier artifact and cannot be used to deploy this branch. No hosting, billing or customer migration is authorized.

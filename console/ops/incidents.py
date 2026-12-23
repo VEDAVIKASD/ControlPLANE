@@ -2,6 +2,7 @@
 
 import json
 import os
+import time
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -85,8 +86,24 @@ class Update(Approval):
 
 
 async def streams(db):
-    rows = await db.fetch("""SELECT seq,recorded,actor,subject,action,reason FROM ops.audit
-       WHERE action IN ('incident.open','incident.acknowledge','incident.resolve') ORDER BY seq""")
+    # At most one active manual incident per service and one per rule.
+    # Include these independently of the recent feed so old open incidents cannot disappear.
+    rows = await db.fetch("""WITH recent AS (
+      SELECT subject FROM ops.audit WHERE action='incident.open' ORDER BY seq DESC LIMIT 100
+    ), latest AS (
+      SELECT DISTINCT ON (reason::jsonb->>'rule') subject FROM ops.audit
+      WHERE action='incident.open' ORDER BY reason::jsonb->>'rule',seq DESC LIMIT 32
+    ), active AS (
+      SELECT a.subject FROM ops.audit a WHERE a.action='incident.open' AND NOT EXISTS (
+        SELECT FROM ops.audit r WHERE r.subject=a.subject AND r.action='incident.resolve'
+      ) ORDER BY a.seq DESC LIMIT 33
+    ), targets AS (
+      SELECT subject FROM recent UNION SELECT subject FROM latest UNION SELECT subject FROM active
+    )
+    SELECT h.* FROM targets t CROSS JOIN LATERAL (
+      SELECT seq,recorded,actor,subject,action,reason FROM ops.audit
+       WHERE subject=t.subject AND action LIKE 'incident.%' ORDER BY seq LIMIT 4
+    ) h ORDER BY seq LIMIT 661""")
     index = {}
     for row in rows:
         key = row["subject"]
@@ -115,6 +132,11 @@ async def streams(db):
                 "reference": data["reference"],
             }
         )
+    if (
+        any(len(i["history"]) > 3 for i in index.values())
+        or sum(i["status"] != "resolved" for i in index.values()) > 32
+    ):
+        raise HTTPException(503, "Incident history inconsistent")
     return sorted(index.values(), key=lambda i: i["revision"], reverse=True)
 
 
@@ -157,6 +179,8 @@ async def change(request, cmd):
 
 
 async def scan(request, metrics, approval):
+    if metrics is None or not -1 <= time.time() - metrics.as_of <= 60:
+        raise HTTPException(503, "Fresh overview required")
     entries = await streams(request.state.db)
     limits = thresholds()
     breaches = {

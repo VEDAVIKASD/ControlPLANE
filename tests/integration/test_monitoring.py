@@ -248,3 +248,22 @@ def test_telemetry_failures(env, live):
         "unsigned",
         "broken_link",
     }
+
+
+def test_monitor_forwards_preview_identity(env, live, monkeypatch):
+    from console.ops import lifecycle
+
+    original = lifecycle.send
+    observed = []
+
+    async def observe(actor, command, tokens=()):
+        observed.append(list(tokens))
+        return await original(actor, command, tokens)
+
+    monkeypatch.setattr(lifecycle, "send", observe)
+    response = env.client.post(
+        MON, json={"action": "overview"}, headers={"x-vercel-oidc-token": "fixture.test.only"}
+    ).raise_for_status()
+    assert observed == [["fixture.test.only"]]
+    assert response.json()["snapshot"]["requests"] == 0
+    assert "fixture.test.only" not in response.text

@@ -44,11 +44,17 @@ export function ReceiptView({ event }: { event: Detail["request"] }) {
       S(unavailable);
       return;
     }
-    api<{ public_key: string }>("/api/receipt-public-key")
+    api<{ public_key: string; keys?: Record<string,string> }>("/api/receipt-public-key")
       .then(async (p) => {
-        const status = await verify(r, event, p.public_key);
+        const id = r.signed_receipt?.kid;
+        const candidate = id && p.keys ? p.keys[id] : p.public_key;
+        const status = await verify(r, event, candidate);
+        const pins = process.env.NEXT_PUBLIC_RECEIPT_PINS;
+        if (pins !== undefined && !pins.split(",").some(
+          pin => /^[0-9a-f]{64}$/.test(pin) && pin === status.fingerprint
+        )) throw new Error("Untrusted signer");
         if (active) {
-          K(p.public_key);
+          K(candidate);
           S(status);
         }
       })

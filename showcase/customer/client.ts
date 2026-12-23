@@ -48,7 +48,7 @@ export async function api<T = void>(
     location.pathname.startsWith("/console")
   )
     location.replace(
-      "/login?expired=1&next=" +
+      "/login?" + (sessionStorage.space ? "expired=1&" : "") + "next=" +
         encodeURIComponent(location.pathname + location.search),
     );
   // Never relay backend tracebacks, connection details or hosting errors.

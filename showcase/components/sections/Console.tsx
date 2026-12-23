@@ -247,8 +247,9 @@ export function ConsoleSection() {
 
         <Reveal delay={0.3}>
           <div className="pointer-events-auto mt-6 flex flex-wrap gap-3">
+            <a href="/demo" className="inline-flex items-center rounded-xl border border-cyan-200/30 px-5 py-3 text-sm text-cyan-200">Open synthetic demo</a>
             <a href="/console" className="inline-flex items-center gap-2 rounded-xl border border-white/[0.14] bg-[#121927] px-5 py-3 font-mono text-[11px] uppercase tracking-[0.18em] text-white/80 transition-colors hover:border-white/[0.24] hover:bg-[#182033] hover:text-white">
-              Open Control Console <ExternalLink size={14} aria-hidden />
+              Customer sign-in <ExternalLink size={14} aria-hidden />
             </a>
           </div>
         </Reveal>

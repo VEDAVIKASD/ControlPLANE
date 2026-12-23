@@ -226,5 +226,30 @@ class Snapshot(Wire):
     handler: Timing
     provider: Timing
     governance: Timing
-    trend: list[Day] = Field(max_length=7)
+    preledger: int | None = None
+    trend: list[Day] = Field(max_length=31)
     history: list[Transition] = Field(max_length=10)
+
+# Only these branch origins are valid for the proposed isolated Preview pair.
+BRANCH = "feature/customer-lifecycle"
+SERVICE = "https://cp-lifecycle-git-feature-customer-lifecycle-tle-error.vercel.app"
+STAFF = "https://cp-ops-git-feature-customer-lifecycle-tle-error.vercel.app"
+
+
+def signing_input(origin: str, raw: bytes) -> bytes:
+    return ("cp.lifecycle.v1\nPOST\n" + origin + PATH + "\n").encode("ascii") + raw
+
+
+def preview(origin: str):
+    import os
+    import re
+
+    if not (
+        os.getenv("VERCEL") == "1"
+        and os.getenv("VERCEL_ENV") == "preview"
+        and os.getenv("VERCEL_GIT_COMMIT_REF") == BRANCH
+        and re.fullmatch("[0-9a-f]{40}", os.getenv("VERCEL_GIT_COMMIT_SHA", ""))
+        and os.getenv("VERCEL_BRANCH_URL") == origin.removeprefix("https://")
+        and "VERCEL_AUTOMATION_BYPASS_SECRET" not in os.environ
+    ):
+        raise RuntimeError("Untrusted Preview identity")

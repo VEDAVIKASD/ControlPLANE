@@ -1,3 +1,61 @@
+# Phase 5D · Recovery and additional hardening
+
+15 December 2026. Continued draft #13 from c18167642f767fd7194adcd4096e50b6b1076ee7. [Findings, role grants, migration changes, rollback and release gates](PRODUCTION_READINESS.md).
+
+| Area | Observed on disposable infrastructure |
+| --- | --- |
+| Full regression | 426 passed, zero skips in 173.54 seconds with Python 3.12 and PostgreSQL 18.7. Starlette test client and pytest-asyncio deprecation notices remain. Six Node tests passed. |
+| Authorization and admission | A static operator mapped to a workspace UUID received 403 on the customer and gateway paths. Excess evaluator UPDATE and telemetry DELETE grants returned 503 for readiness and dispatch. Restoring grants restored admission. A fixed-budget adapter could not under-reserve with a one-token request. |
+| Rotation | The original receipt remained byte-equivalent as decoded JSON across synthetic rotation with retained trust. Unknown historical signer and deleted archive both failed online verification. The independent verifier also rejected proof deletion, chain tampering and tail loss. |
+| Database | The interrupted 006 rehearsal rolled back. Cold restoration retained 10,000 admissions and the replay record. The indexed count took 0.029 ms before and 0.062 ms after restoration. Concurrent reviews returned 200 and 409 with one judgment and a valid chain. |
+| Browsers and builds | Local staff and customer Chromium harnesses passed, including MFA, lifecycle, incidents, scoped views, failure states, keyboard interaction and light/dark axe checks. Staff and legacy Vite builds, Next production build and typecheck passed. |
+| Dependencies and static analysis | The initial developer environment resolved pytest 8.4.2 with PYSEC-2026-1845. After raising development minimums, pytest 9.2.0 and pytest-asyncio 1.5.0 passed. pip-audit and all three npm audits returned zero known vulnerabilities. Ruff passed on changed Python files. |
+| Governance | Both historical case file hashes below were unchanged. The 255 development and 85 holdout fixtures returned no errors. These developer-authored regression results do not establish independent accuracy. |
+
+## Repeated two-instance load rehearsal
+
+Run from the repository root with the local PG_BIN configured.
+
+```sh
+bash tests/ops-postgres.sh python -m pytest -qs tests/postgres/admission_load.py
+```
+
+The separate test uses eight callers, two local ASGI gateway instances with independent SQLAlchemy engines, one shared TLS PostgreSQL database and a 5 ms fake provider. A first calibration reached the configured policy token limit after nine calls. An initial test harness incorrectly shared one engine between event loops and produced HTTP 500 errors. The corrected runs used one engine per instance, 128 requested tokens and a 24 request key limit to isolate the RPM control.
+
+| Run | Requests | 200 | 429 | Wall time | Successful P50 | Successful P95 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 48 | 24 | 24 | 1.68 s | 295 ms | 433 ms |
+| 2 | 48 | 24 | 24 | 1.59 s | 290 ms | 458 ms |
+
+Both runs rejected a repeated successful ID with 409 and checked exactly 24 archived receipts and the event chain. These short local samples include connection setup and concurrent lab traffic. They do not measure production capacity, sustained performance or external availability. No live inference, hosted acceptance or deployment occurred.
+
+# Phase 5D · Local hardening evidence
+
+14 December 2026 · Parent 545181224e193df607cab4aa64a7a014ef7afae7 · [Findings and release gates](PRODUCTION_READINESS.md)
+
+| Check | Local observation |
+| --- | --- |
+| Python | Full disposable PostgreSQL run passed 422 tests in 153.28 s with zero skips. Two additional delivery and TLS tests subsequently passed separately. Existing Starlette and pytest-asyncio deprecation notices remain. |
+| Isolation and concurrency | 24 TLS admissions sharing one creator across separate keys and workspaces took 276 ms in a sample. Four admitted and 20 returned 429. Exact generation and evaluator ceilings held. Four simultaneous equal IDs produced one dispatch, one 200 and three 409 responses. Competing manager reviews returned 200 and 409 with one judgment and a valid chain. |
+| Failure handling | A synthetic upstream failure returned 502 followed by 503 cooldown. Missing signing configuration and missing admission storage stopped dispatch. Recovery invalidated the issued invitation. Midflight key revocation withheld the private response. Competing scheduler ticks produced one completion and a repeated tick was suppressed. |
+| Integrity | Synthetic rotation, legacy version 1, wrong signer, tenant substitution, archived proof deletion, ledger alteration and truncation checks passed. Cleanup retained the replay tombstone. |
+| Migration and restore | PostgreSQL 18 disposable cold restore retained 10,000 admissions and the original tombstone. Interrupted 006 rolled back before reapplication. Indexed count execution was 0.027 ms original and 0.058 ms restored. Single local samples only. |
+| Frontends | Six Node tests passed. Next production build and typecheck, staff TypeScript/Vite and legacy console production builds passed. |
+| Browser | Chromium exercised staff sign-in, MFA setup, incidents, provisioning, recovery and audit. Customer coverage included viewer restrictions, evidence, receipt flows, workspace switching, failures and session loss. Responsive checks at 320, 390, 768, 1024 and 1440 px and automated light/dark axe checks passed in the exercised views. Manual assistive technology review remains pending. |
+| Static and dependencies | Ruff passed on changed Python files. pip-audit reported no known vulnerabilities in 68 installed packages. npm audit reported zero known vulnerabilities across all three frontend trees. These are point-in-time scans. |
+| Governance fixtures | The original 255 development and 85 holdout cases returned empty error lists. SHA-256 values remain 07cbdc9e13110937375d2e7dd771e99f6bef8d87f61df34d6016a3e1925a44a4 and f2b51bed68e9232e069ee7ad015cd8ddf047c738676906035cef4247d1ebe532. Developer-authored regression cases do not measure independent model accuracy. |
+
+Reproduce from the repository root in an isolated environment with PG_BIN pointing to local PostgreSQL binaries. Use the repository browser harnesses with a disposable profile and local builds. Do not provide hosted URLs or live provider keys.
+
+```sh
+bash tests/ops-postgres.sh python -m pytest -q
+python tests/postgres/recovery.py
+python tests/postgres/review_race.py
+python -m bench.reliability.run
+```
+
+No hosted acceptance, paid calls or production changes. Earlier reports follow.
+
 # Phase 5C · Local monitoring validation
 
 14 December 2026. [Contract, migration and limits](OPERATIONS_MONITORING.md). All measurements below come from local tests. No hosted traffic or provider calls.
@@ -15,6 +73,18 @@
 Initial iterations exposed UUID parsing on incident transitions and a fixture leaking a disposable customer signing variable into the staff process. The fixes preserve staff startup isolation. A run spanning a wire contract change failed two monitoring cases. The full result above is from a fresh process using matching code on both sides.
 
 No live uptime, general accuracy or production-scale claims. The verifier requires a customer-side operator or job and captured samples. Automatic alerts, hosted service routing, load testing and external checkpoint retention remain unverified. FE-HOTSPOTS stays separate on the rehearsal branch. Only patch applicability was checked here.
+
+# 15 December 2026 · Phase 5B Preview preparation
+
+[Hosted activation gates, deployment isolation, custody and rollback](LIFECYCLE_PREVIEW.md) supersede earlier local-only and deferred-hosting instructions below. Phase 5A is hosted at 6711729 with synthetic write restrictions still pending. PR #11 incorporates that source through 108d444. The reported cb8d830 object was unavailable locally and on GitHub. The transport changes were reconstructed in 7bf02f7 (local build b2ac37d, identical Git tree). No new hosted service, migration, staff account or customer writes authorized by this document. No 5B hosted acceptance.
+
+## Candidate evidence at b2ac37d
+
+- Full Python suite on disposable PostgreSQL 17.12 with SCRAM, verified local TLS and migrations through 004 passed 428 tests in 107.88 seconds with two dependency warnings. This includes 13 staff database cases, ten lifecycle database cases and 17 Preview configuration and packaging tests.
+- Tested signature tampering, destination drift, missing and duplicate identity headers, no redirect following, role and tenant denials, stale revisions, replay, concurrent writes, lost replies, effective grant drift and late audit failure rollback. The isolated process smoke test uses synthetic configuration. Real platform OIDC issuance and proxy behavior remain outstanding.
+- Staff TypeScript and Vite build passed. Two-context Chromium workflow passed through local intercepted ASGI routes and a separate TLS lifecycle process. Selected staff screens passed the existing axe checks in both themes and width checks at 320, 390, 768, 1024 and 1440 pixels. Five Node verification tests passed. Targeted Ruff checks passed for lifecycle, staff and test modules. Existing lint debt remains in console/backend/main.py.
+- Both credential-free packages were compared byte-for-byte to staged files. Staff ZIP SHA-256 1f1b9005b408bc9bb2c0bc1db227fa899cb1121da7ce97b517199886d1fbcbeb (14 files). Service ZIP SHA-256 b79904acc26eaeb8116694f305e4c4bc916f177755c1db332c7b7c32a1964143 (12 files). Migration SQL and operator are excluded.
+- No new hosted mutation, paid inference or customer data was used for these tests. Historical 5A and earlier figures below describe different builds.
 
 ---
 
