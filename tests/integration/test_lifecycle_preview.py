@@ -146,7 +146,7 @@ from index import app
 from fastapi.testclient import TestClient
 assert [r.path for r in app.routes]==['/internal/v1/lifecycle']
 assert not any(k.startswith(('console.ops','console.backend.platform','gateway','ledger.db')) for k in sys.modules)
-with TestClient(app,base_url='https://cp-lifecycle-git-feature-customer-lifecycle-tle-error.vercel.app') as client:
+with TestClient(app,base_url='https://cp-lifecycle-git-local-mvp-v1-rc-tle-error.vercel.app') as client:
     assert client.get('/ops').status_code==404
     assert client.post('/internal/v1/lifecycle').status_code==403
 """,
@@ -202,3 +202,16 @@ def test_customer_preview_rejects_target_drift(identity, monkeypatch):
     monkeypatch.setenv("VERCEL_ENV", "production")
     with pytest.raises(ValueError):
         web.validate(url)
+
+
+def test_mvp_branch_and_origin_pins(identity, monkeypatch):
+    from console.lifecycle_contract import preview
+    from gateway import lifecycle_preflight as web
+
+    assert BRANCH == web.BRANCH == "local/mvp-v1-rc"
+    assert STAFF == "https://cp-ops-git-local-mvp-v1-rc-tle-error.vercel.app"
+    assert SERVICE == "https://cp-lifecycle-git-local-mvp-v1-rc-tle-error.vercel.app"
+    preview(STAFF)
+    monkeypatch.setenv("VERCEL_GIT_COMMIT_REF", "feature/customer-lifecycle")
+    with pytest.raises(RuntimeError):
+        preview(STAFF)

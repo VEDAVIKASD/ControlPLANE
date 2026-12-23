@@ -8,7 +8,7 @@ from sqlalchemy import text
 from gateway.governance_preflight import HOST
 from ledger.receipt import verification_key
 
-BRANCH = "feature/customer-lifecycle"
+BRANCH = "local/mvp-v1-rc"
 DATABASE = "controlplane_lifecycle_qa"
 ROLE = "cp_lifecycle_web"
 

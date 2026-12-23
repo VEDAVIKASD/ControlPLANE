@@ -180,7 +180,7 @@ export default function Operations() {
     return data;
   }
   const qaAccount = user &&
-    location.origin === "https://cp-ops-git-feature-customer-lifecycle-tle-error.vercel.app" &&
+    location.origin === "https://cp-ops-git-local-mvp-v1-rc-tle-error.vercel.app" &&
     ((user.role === "viewer" && user.email === "qa-5a-viewer-1215@example.invalid") ||
       (user.role === "support" && user.email === "qa-5a-support-1215b@example.invalid") ||
       (user.role === "provisioning_admin" && user.email === "qa-5a-provisioning-1215b@example.invalid"));

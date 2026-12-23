@@ -231,9 +231,9 @@ class Snapshot(Wire):
     history: list[Transition] = Field(max_length=10)
 
 # Only these branch origins are valid for the proposed isolated Preview pair.
-BRANCH = "feature/customer-lifecycle"
-SERVICE = "https://cp-lifecycle-git-feature-customer-lifecycle-tle-error.vercel.app"
-STAFF = "https://cp-ops-git-feature-customer-lifecycle-tle-error.vercel.app"
+BRANCH = "local/mvp-v1-rc"
+SERVICE = "https://cp-lifecycle-git-local-mvp-v1-rc-tle-error.vercel.app"
+STAFF = "https://cp-ops-git-local-mvp-v1-rc-tle-error.vercel.app"
 
 
 def signing_input(origin: str, raw: bytes) -> bytes:
