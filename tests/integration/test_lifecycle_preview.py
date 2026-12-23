@@ -42,6 +42,8 @@ def identity(monkeypatch):
     key = Ed25519PrivateKey.generate()
     for k, v in {
         "VERCEL": "1",
+        "OPS_ORIGIN": STAFF,
+        "VERCEL_PROJECT_ID": "prj_E4jx1PJzPvupD8qeqDC56l7BRjRk",
         "VERCEL_ENV": "preview",
         "VERCEL_GIT_COMMIT_REF": BRANCH,
         "VERCEL_GIT_COMMIT_SHA": "1" * 40,
@@ -75,6 +77,8 @@ def test_wrong_destination(identity, monkeypatch, bad):
 @pytest.mark.parametrize(
     "field",
     [
+        "VERCEL_PROJECT_ID",
+        "OPS_ORIGIN",
         "VERCEL_ENV",
         "VERCEL_GIT_COMMIT_REF",
         "VERCEL_BRANCH_URL",
@@ -128,6 +132,8 @@ def test_isolated_service(identity, monkeypatch, tmp_path):
     for k in list(os.environ):
         if k.startswith("OPS_"):
             monkeypatch.delenv(k)
+    monkeypatch.setenv("VERCEL_PROJECT_ID", "prj_eSF0zfLs9dgLkyX1Bsqatehw4mKw")
+    monkeypatch.setenv("LIFECYCLE_ORIGIN", SERVICE)
     monkeypatch.setenv("VERCEL_BRANCH_URL", SERVICE[8:])
     monkeypatch.setenv("LIFECYCLE_PUBLIC_KEY", identity.public_key().public_bytes_raw().hex())
     dsn = f"postgresql+asyncpg://{receiver.ROLE}:synthetic@{receiver.HOST}:5432/{receiver.DATABASE}"
@@ -215,3 +221,16 @@ def test_mvp_branch_and_origin_pins(identity, monkeypatch):
     monkeypatch.setenv("VERCEL_GIT_COMMIT_REF", "feature/customer-lifecycle")
     with pytest.raises(RuntimeError):
         preview(STAFF)
+
+def test_direct_upload_requires_project_and_exact_bound_domain(identity, monkeypatch):
+    from console.lifecycle_contract import preview
+
+    monkeypatch.delenv("VERCEL_BRANCH_URL")
+    preview(STAFF)
+    for key, bad in [("VERCEL_PROJECT_ID", "prj_eSF0zfLs9dgLkyX1Bsqatehw4mKw"),
+                     ("OPS_ORIGIN", STAFF + ".example.invalid"),
+                     ("VERCEL_BRANCH_URL", "wrong.vercel.app")]:
+        with monkeypatch.context() as override:
+            override.setenv(key, bad)
+            with pytest.raises(RuntimeError):
+                preview(STAFF)
