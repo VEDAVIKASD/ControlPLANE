@@ -544,6 +544,14 @@ export default function Operations() {
                     : "Sign in"}
               </button>
             </form>
+            <button type="button" disabled={busy} onClick={() => {
+              discard();
+              start(!enroll);
+              challenge(undefined);
+              fail("");
+            }}>
+              {enroll ? "Back to sign-in" : "Use activation or recovery code"}
+            </button>
             <p>Isolated evaluation · Sign in with the enrolled QA administrator.</p>
           </section>
         </main>

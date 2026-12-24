@@ -66,7 +66,7 @@ async def boundary(request: Request):
     if name not in PUBLIC | MEMBER | SECURITY:
         raise HTTPException(403, "Access denied.")
     if c.preflight.QA_ONLY and name in {
-        "begin", "finish", "invite", "change", "retire"
+        "invite", "change", "retire"
     }:
         raise HTTPException(403, "Administrator-only evaluation.")
     forbidden = False
@@ -220,14 +220,15 @@ async def begin(request: Request, data: Start):
     token = data.ticket.get_secret_value()
     if not await allowed(db, token):
         return denied(429)
-    uid = await db.fetchval(
-        "SELECT id FROM ops.staff WHERE ticket=$1 AND deadline>$2 AND state='pending'",
+    row = await db.fetchrow(
+        "SELECT id,email,role FROM ops.staff WHERE ticket=$1 AND deadline>$2 AND state='pending'",
         c.digest(token),
         c.now(),
     )
     password = data.password.get_secret_value()
-    if not uid or len(password.strip()) < 15:
+    if not row or not authorized_identity(row) or len(password.strip()) < 15:
         return await reject(db)
+    uid = row["id"]
     key = pyotp.random_base32()
     challenge = secrets.token_urlsafe(32)
     hashed = await asyncio.to_thread(PASSWORD.hash, password)

@@ -511,8 +511,25 @@ async def test_mvp_rejects_new_staff_access_before_db():
     from types import SimpleNamespace
     from console.ops.api import boundary
 
-    for name in ("invite", "begin", "finish", "change", "retire"):
+    for name in ("invite", "change", "retire"):
         request = SimpleNamespace(scope={"route": SimpleNamespace(name=name)})
         with pytest.raises(HTTPException) as denied:
             await anext(boundary(request))
         assert denied.value.status_code == 403
+
+
+def test_qa_recovery_requires_designated_admin(env, monkeypatch):
+    from console.ops import preflight
+
+    enroll(env)
+    ticket = env.issue("recover")
+    monkeypatch.setattr(preflight, "QA_ONLY", True)
+    assert begin(env.client, ticket).status_code == 401
+    monkeypatch.setattr(preflight, "QA_ADMIN", ADMIN)
+    setup = begin(env.client, ticket).raise_for_status().json()
+    assert begin(env.client, ticket).status_code == 401
+    monkeypatch.setattr(preflight, "QA_ADMIN", "wrong@example.invalid")
+    assert verify(env.client, setup, env.clock[0]).status_code == 401
+    monkeypatch.setattr(preflight, "QA_ADMIN", ADMIN)
+    verify(env.client, setup, env.clock[0]).raise_for_status()
+    assert env.client.get(ROOT + "me").is_success
