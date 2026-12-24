@@ -17,13 +17,17 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from starlette.routing import Match
 
+from console.lifecycle_contract import Change as CustomerChange
+from console.lifecycle_contract import Directory, Monitor, permitted
+
 from . import core as c
+from . import incidents, lifecycle
 
 COOKIE = "__Host-cp_ops"
 PASSWORD = PasswordHasher()
 PUBLIC = {"login", "begin", "finish"}
-MEMBER = {"me", "logout", "end_session"}
-SECURITY = {"directory", "invite", "change", "history", "retire"}
+MEMBER = {"monitor", "incident_list", "customers", "customer_change", "me", "logout", "end_session"}
+SECURITY = {"incident_change", "incident_scan", "directory", "invite", "change", "history", "retire"}
 
 
 @lru_cache(maxsize=1)
@@ -37,28 +41,105 @@ def denied(status=401):
     )
 
 
+def authorized_identity(row):
+    return not c.preflight.QA_ONLY or (
+        row["role"] == c.ADMIN and row["email"] == c.preflight.QA_ADMIN
+    )
+
+
+async def active_staff(db, request):
+    user = await db.fetchrow(
+        """SELECT s.id sid,u.id,u.email,u.role,u.revision
+        FROM ops.sessions s JOIN ops.staff u ON u.id=s.staff_id
+        WHERE s.digest=$1 AND u.state='active' AND s.touched>$2 AND s.issued>$3""",
+        c.digest(request.cookies.get(COOKIE, "")),
+        c.now() - c.IDLE,
+        c.now() - c.LIFE,
+    )
+    if not user or not authorized_identity(user):
+        raise HTTPException(401, "Staff sign-in required.")
+    return user
+
+
 async def boundary(request: Request):
     name = request.scope["route"].name
     if name not in PUBLIC | MEMBER | SECURITY:
         raise HTTPException(403, "Access denied.")
+    if c.preflight.QA_ONLY and name in {
+        "begin", "finish", "invite", "change", "retire"
+    }:
+        raise HTTPException(403, "Administrator-only evaluation.")
     forbidden = False
     db = await c.connect()
     try:
+        if name in {"monitor", "incident_scan"}:
+            async with c.transaction(db):
+                actor = await active_staff(db, request)
+                try:
+                    if name == "incident_scan":
+                        request.state.approval = incidents.Approval.model_validate_json(
+                            await request.body()
+                        )
+                        cmd = Monitor(action="overview")
+                    else:
+                        cmd = Monitor.model_validate_json(await request.body())
+                except ValueError:
+                    raise HTTPException(422, "Invalid monitoring scope.") from None
+                forbidden = not permitted(actor["role"], cmd.action) or (
+                    name == "incident_scan" and actor["role"] != c.ADMIN
+                )
+                await c.audit(
+                    db,
+                    actor["id"],
+                    ("access_denied." if forbidden else "intent.") + name,
+                    cmd.workspace or "platform",
+                )
+            if forbidden:
+                raise HTTPException(403, "Restricted monitoring scope.")
+            # No staff lock is held across a remote telemetry read.
+            try:
+                request.state.metrics = await lifecycle.send(actor, cmd, request.headers.getlist("x-vercel-oidc-token"))
+                request.state.conflict = request.state.metrics is None
+            except Exception:  # noqa: BLE001 - never relay transport failures
+                request.state.metrics = None
+                request.state.conflict = False
+            request.state.scope_id = cmd.workspace
+            request.state.gateway = (
+                await lifecycle.health() if name == "monitor" and not cmd.workspace else None
+            )
+        # Persist a signed-command intent before dispatch. Recheck the session under
+        # the same staff lock afterwards, including any intervening role change.
+        if name in {"customers", "customer_change"}:
+            async with c.transaction(db):
+                actor = await active_staff(db, request)
+                try:
+                    model = Directory if name == "customers" else CustomerChange
+                    cmd = model.model_validate_json(await request.body())
+                except ValueError:
+                    raise HTTPException(422, "Invalid lifecycle request.") from None
+                request.state.command = cmd
+                forbidden = not permitted(actor["role"], cmd.action)
+                await c.audit(
+                    db,
+                    actor["id"],
+                    ("access_denied." if forbidden else "intent.") + cmd.action,
+                    getattr(cmd, "operation", ""),
+                    getattr(cmd, "reference", ""),
+                )
+            if forbidden:
+                raise HTTPException(403, "Restricted customer action.")
         async with c.transaction(db):
             request.state.db = db
             if name not in PUBLIC:
-                digest = c.digest(request.cookies.get(COOKIE, ""))
-                user = await db.fetchrow(
-                    """SELECT s.id sid,u.id,u.email,u.role,u.revision
-                    FROM ops.sessions s JOIN ops.staff u ON u.id=s.staff_id
-                    WHERE s.digest=$1 AND u.state='active' AND s.touched>$2 AND s.issued>$3""",
-                    digest,
-                    c.now() - c.IDLE,
-                    c.now() - c.LIFE,
-                )
-                if not user:
-                    raise HTTPException(401, "Staff sign-in required.")
-                if name in SECURITY and user["role"] != c.ADMIN:
+                user = await active_staff(db, request)
+                if (name in SECURITY and user["role"] != c.ADMIN) or (
+                    name in {"customers", "customer_change", "monitor", "incident_scan"}
+                    and (
+                        user["sid"] != actor["sid"]
+                        or user["role"] != actor["role"]
+                        or not permitted(user["role"], cmd.action)
+                    )
+                ):
                     await c.audit(db, user["id"], "access_denied." + name)
                     forbidden = True
                 else:
@@ -206,6 +287,8 @@ async def finish(request: Request, response: Response, data: Finish):
         c.digest(challenge),
         c.now(),
     )
+    if row and not authorized_identity(row):
+        return await reject(db)
     return await authenticate(request, response, row, data.code.get_secret_value())
 
 
@@ -223,6 +306,8 @@ async def login(request: Request, response: Response, data: Login):
             data.password.get_secret_value(),
         )
     except VerifyMismatchError:
+        return await reject(db)
+    if row and not authorized_identity(row):
         return await reject(db)
     return await authenticate(request, response, row, data.code.get_secret_value())
 
@@ -272,8 +357,6 @@ async def directory(request: Request):
 
 @router.post("/staff")
 async def invite(request: Request, data: Invite):
-    if c.preflight.QA_ONLY and data.email not in c.QA:
-        raise HTTPException(403, "Synthetic invitations only.")
     if data.email in c.QA and data.role != c.QA[data.email][1]:
         raise HTTPException(409, "Reserved QA identity.")
     try:
@@ -408,3 +491,81 @@ async def operations_response(request, call_next):
         return await call_next(request)
     except Exception:  # noqa: BLE001 - suppress database and cryptographic failure details
         return JSONResponse({"detail": "Staff service unavailable."}, 503)
+
+
+async def dispatch(request):
+    cmd = request.state.command
+    actor = request.state.user
+    subject = str(getattr(cmd, "operation", ""))
+    reason = getattr(cmd, "reference", "")
+    if isinstance(cmd, CustomerChange):
+        reason = cmd.reason + " " + reason + " " + str(cmd.account or "new")
+    try:
+        result = await lifecycle.send(actor, cmd, request.headers.getlist("x-vercel-oidc-token"))
+    except Exception:  # noqa: BLE001 - keep transport and validation errors private
+        await c.audit(request.state.db, actor["id"], "unknown." + cmd.action, subject, reason)
+        return JSONResponse({"detail": "Check history before retrying."}, 503)
+    if result is None:
+        await c.audit(request.state.db, actor["id"], "conflict." + cmd.action, subject, reason)
+        return JSONResponse({"detail": "Refresh customer state."}, 409)
+    if isinstance(cmd, CustomerChange) and not cmd.account:
+        reason = reason.removesuffix("new") + str(result.account)
+    # Reconciliation retries record a new attempt but only one confirmed mutation.
+    replay = isinstance(cmd, CustomerChange) and await request.state.db.fetchval(
+        "SELECT EXISTS(SELECT FROM ops.audit WHERE subject=$1 AND action=$2 AND actor=$3)",
+        subject,
+        "customer." + cmd.action,
+        str(actor["id"]),
+    )
+    await c.audit(
+        request.state.db,
+        actor["id"],
+        ("reconciled." if replay else "customer.") + cmd.action,
+        subject,
+        reason,
+    )
+    return result
+
+
+@router.post("/customers/search")
+async def customers(request: Request):
+    return await dispatch(request)
+
+
+@router.post("/customers/change")
+async def customer_change(request: Request):
+    return await dispatch(request)
+
+
+@router.post("/monitor")
+async def monitor(request: Request):
+    state = request.state
+    await c.audit(
+        state.db,
+        state.user["id"],
+        "monitor.read" if state.metrics else "monitor.unavailable",
+        state.scope_id or "platform",
+    )
+    if state.conflict:
+        return JSONResponse({"detail": "Scope unavailable."}, 409)
+    return {"snapshot": state.metrics, "gateway": state.gateway}
+
+
+@router.get("/incidents")
+async def incident_list(request: Request):
+    return {
+        "incidents": await incidents.streams(request.state.db),
+        "thresholds": incidents.thresholds(),
+    }
+
+
+@router.post("/incidents/change")
+async def incident_change(request: Request, data: incidents.Update):
+    return await incidents.change(request, data)
+
+
+@router.post("/incidents/scan")
+async def incident_scan(request: Request):
+    if not request.state.metrics:
+        return JSONResponse({"detail": "No fresh measurements."}, 503)
+    return await incidents.scan(request, request.state.metrics, request.state.approval)

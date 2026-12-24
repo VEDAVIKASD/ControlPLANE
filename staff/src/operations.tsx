@@ -1,7 +1,11 @@
+import { Monitor, Incidents } from "./monitoring";
+import { Customers, type Page } from "./customers";
 import { QRCodeSVG } from "qrcode.react";
 
 import { useEffect, useRef, useState, FormEvent } from "react";
 import {
+  Building2,
+  AlertTriangle,
   ShieldCheck,
   LayoutDashboard,
   Users,
@@ -48,6 +52,8 @@ const tabs = [
   ["Staff access", Users],
   ["Audit explorer", ScrollText],
   ["Account", KeyRound],
+  ["Customers", Building2],
+  ["Incidents", AlertTriangle],
 ] as const;
 const date = (n: number) => new Date(n * 1000).toLocaleString();
 const options = Object.entries(roles).map(([value, name]) => (
@@ -92,6 +98,8 @@ export default function Operations() {
     [search, filter] = useState(""),
     [task, ask] = useState<Task>(),
     [ticket, deliver] = useState("");
+  const [customers, setCustomers] = useState<Page>(),
+    [refresh, bump] = useState(0);
   const localCode = useRef("");
   const [digest, setDigest] = useState("");
   function discard() {
@@ -123,6 +131,7 @@ export default function Operations() {
     epoch.current++;
     discard();
     identify(null);
+    setCustomers(undefined);
     directory([]);
     history([]);
     select(undefined);
@@ -162,6 +171,7 @@ export default function Operations() {
             403: "Access denied.",
             409: "State changed or action unavailable. Refresh and check the account.",
             422: "Check the required fields.",
+            503: "Service unavailable. Check action history before retrying.",
             429: "Too many attempts. Wait five minutes.",
           } as Record<number, string>
         )[r.status] || "Staff service unavailable.",
@@ -295,6 +305,14 @@ export default function Operations() {
   async function load(index: number) {
     const u = await api<User>("me");
     identify(u);
+    setCustomers(undefined);
+    if (index === 0 || index === 5) bump((n) => n + 1);
+    if (index === 4) {
+      setCustomers(
+        await api<Page>("customers/search", { action: "directory" }),
+      );
+      bump((n) => n + 1);
+    }
     if (index === 1) directory(await api<Staff[]>("staff"));
     if (index === 2) history(await api<Entry[]>("audit"));
     filter("");
@@ -526,21 +544,7 @@ export default function Operations() {
                     : "Sign in"}
               </button>
             </form>
-            <button
-              disabled={busy}
-              onClick={() => {
-                discard();
-                start(!enroll);
-                challenge(undefined);
-                fail("");
-              }}
-            >
-              {enroll ? "Back to sign-in" : "Use activation or recovery code"}
-            </button>
-            <p>
-              Access by invitation only. For a lost device or interrupted setup,
-              contact your security administrator for identity verification.
-            </p>
+            <p>Isolated evaluation · Sign in with the enrolled QA administrator.</p>
           </section>
         </main>
       ) : (
@@ -548,7 +552,11 @@ export default function Operations() {
           <nav aria-label="Staff navigation">
             {tabs.map(
               ([label, Icon], i) =>
-                (admin || i === 0 || i === 3) && (
+                (admin ||
+                  i === 0 ||
+                  i === 5 ||
+                  i === 3 ||
+                  (i === 4 && user.role !== "viewer")) && (
                   <button
                     key={label}
                     aria-current={page === i ? "page" : undefined}
@@ -572,8 +580,16 @@ export default function Operations() {
               </button>
             </div>
             {alerts}
+            {page === 5 && <Incidents key={refresh} api={api} admin={admin} />}
             {page === 0 && (
               <>
+                <Monitor key={"platform" + refresh} api={api} />
+                <Incidents
+                  key={"recent" + refresh}
+                  api={api}
+                  admin={admin}
+                  summary
+                />
                 <section className="box">
                   <h2>
                     <ShieldCheck />
@@ -615,6 +631,24 @@ export default function Operations() {
                   </section>
                 </div>
               </>
+            )}
+            {page === 4 && customers && user.role !== "viewer" && (
+              <Customers
+                key={refresh}
+                role={user.role}
+                busy={busy}
+                page={customers}
+                setPage={setCustomers}
+                api={api}
+                run={run}
+                notify={notify}
+                history={(id) =>
+                  run(async () => {
+                    await load(2);
+                    filter(id);
+                  })
+                }
+              />
             )}
             {page === 1 && admin && (
               <>
@@ -670,87 +704,14 @@ export default function Operations() {
                           {roles[person.role]} · {person.state} · Revision{" "}
                           {person.revision}
                         </p>
-                        {person.id === user.id ? (
-                          <p>Self-management is restricted.</p>
-                        ) : person.revision < 0 ? (
-                          <p>Retired permanently. Authentication material cleared.</p>
-                        ) : (
-                          <>
-                            {person.synthetic && (
-                              <button onClick={() => ask({
-                                label: "Permanently retire QA identity " + person.email,
-                                path: "staff/" + person.id + "/retire",
-                                body: { revision: person.revision },
-                              })}>Retire QA identity permanently</button>
-                            )}
-                            {person.state === "active" && (
-                              <>
-                                {!person.synthetic && <form
-                                  key={person.id}
-                                  onSubmit={submit((d) =>
-                                    change("role", String(d.get("role"))),
-                                  )}
-                                >
-                                  <label>
-                                    New role
-                                    <select
-                                      name="role"
-                                      defaultValue={person.role}
-                                    >
-                                      {options}
-                                    </select>
-                                  </label>
-                                  <button>Change role</button>
-                                </form>}
-                                <button onClick={() => change("revoke")}>
-                                  Revoke all sessions
-                                </button>
-                              </>
-                            )}
-                            {person.state === "suspended" ? (
-                              <button onClick={() => change("restore")}>
-                                Return to pending recovery
-                              </button>
-                            ) : (
-                              <button onClick={() => change("suspend")}>
-                                Suspend access
-                              </button>
-                            )}
-                            <p>
-                              Recovery requires private identity verification
-                              and fresh MFA enrollment.
-                            </p>
-                          </>
-                        )}
                       </>
                     ) : (
                       <p>Select a staff member to inspect access.</p>
                     )}
                   </section>
                   <section className="box">
-                    <h2>Private invitation</h2>
-                    <form
-                      onSubmit={submit((d) => {
-                        const email = String(d.get("email"))
-                          .trim()
-                          .toLowerCase();
-                        const role = String(d.get("role")) as Role;
-                        ask({
-                          label: "Invite " + email + " as " + roles[role],
-                          path: "staff",
-                          body: { email, role },
-                        });
-                      })}
-                    >
-                      <label>
-                        Work email
-                        <input type="email" name="email" required />
-                      </label>
-                      <label>
-                        Staff role<select name="role">{options}</select>
-                      </label>
-                      <button className="primary">Review invitation</button>
-                    </form>
+                    <h2>Administrator-only evaluation</h2>
+                    <p>Staff invitations and role changes are disabled in this isolated workspace.</p>
                   </section>
                 </div>
               </>

@@ -420,7 +420,7 @@ def test_isolated_artifact(env, tmp_path):
     artifact = tmp_path / "package"
     stage(artifact)
     paths = [str(p.relative_to(artifact)) for p in artifact.rglob("*") if p.is_file()]
-    assert len(paths) == 12
+    assert len(paths) == 15
     assert not any(
         name in path
         for path in paths
@@ -459,6 +459,24 @@ url=urlsplit(os.environ["OPS_DATABASE_URL"])
 p.HOST,p.PORT,p.DATABASE,p.ROLE=url.hostname,url.port,url.path[1:],url.username
 p.OWNER=p.ROLE.replace("staff_","owner_")
 p.certifi.where=lambda:os.environ["OPS_TEST_CA"]
+import asyncio
+from console.ops import core
+async def check_identity():
+    db=await core.connect()
+    try:
+        assert p.QA_ONLY and p.QA_OID==65542
+        real=await db.fetchval("SELECT oid FROM pg_database WHERE datname=current_database()")
+        p.QA_OID=real+1
+        try:
+            await p.inspect(db)
+        except RuntimeError:
+            pass
+        else:
+            raise AssertionError("Wrong QA OID accepted")
+        p.QA_OID=real
+    finally:
+        await db.close()
+asyncio.run(check_identity())
 with TestClient(app,base_url=p.ORIGIN) as cl:
     assert cl.get("/ops").status_code==200
     assert cl.get("/api/ops/me",headers={"x-cp-ops":"1"}).status_code==401
@@ -474,3 +492,27 @@ with TestClient(app,base_url=p.ORIGIN) as cl:
         timeout=30,
     )
     assert result.returncode == 0, "Standalone startup failed"
+
+
+def test_mvp_qa_administrator_only(monkeypatch):
+    from console.ops import preflight, api
+    from console.lifecycle_contract import STAFF_BRANCH, STAFF
+    assert preflight.DATABASE == "controlplane_ops_qa"
+    assert preflight.ROLE == "cp_ops_qa_preview"
+    assert preflight.ORIGIN == STAFF and preflight.BRANCH == STAFF_BRANCH == "qa/staff-retirement"
+    assert api.authorized_identity({"email": preflight.QA_ADMIN, "role": "security_admin"})
+    for role in ("viewer","support","provisioning_admin"):
+        assert not api.authorized_identity({"email": preflight.QA_ADMIN, "role": role})
+    assert not api.authorized_identity({"email":"another@example.invalid","role":"security_admin"})
+
+
+async def test_mvp_rejects_new_staff_access_before_db():
+    from fastapi import HTTPException
+    from types import SimpleNamespace
+    from console.ops.api import boundary
+
+    for name in ("invite", "begin", "finish", "change", "retire"):
+        request = SimpleNamespace(scope={"route": SimpleNamespace(name=name)})
+        with pytest.raises(HTTPException) as denied:
+            await anext(boundary(request))
+        assert denied.value.status_code == 403

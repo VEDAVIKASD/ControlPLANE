@@ -19,13 +19,12 @@ from console.ops.standalone import create_app
 
 ORIGIN = preflight.ORIGIN
 HEAD = {"origin": ORIGIN, "x-cp-ops": "1"}
-ADMIN = preflight.QA_ADMIN
+ADMIN = "admin@example.test"
 JUST = {"confirm": True, "reference": "QA-123", "reason": "access_review"}
 
 
-def lab(tmp, mp, *, general=True):
-    if general:  # Retain legacy non-QA staff regressions on disposable databases.
-        mp.setattr(preflight, "QA_ONLY", False)
+def lab(tmp, mp):
+    mp.setattr(preflight, "QA_ONLY", False)  # Disposable cluster supports the full role regression suite.
     suffix = uuid4().hex
     name = "ops_test_" + suffix
     role = "staff_" + suffix
@@ -70,6 +69,7 @@ def lab(tmp, mp, *, general=True):
         db = await root(name)
         await db.execute(f"SET ROLE {owner}")
         await db.execute(Path("console/ops/schema.sql").read_text())
+        await db.execute(Path("console/ops/monitoring-indexes.sql").read_text())
         await db.execute(f"""GRANT USAGE ON SCHEMA ops TO {role},{op};
             GRANT SELECT,INSERT,UPDATE ON ops.staff TO {role},{op};
             GRANT SELECT,INSERT,UPDATE,DELETE ON ops.sessions, ops.throttle TO {role};
