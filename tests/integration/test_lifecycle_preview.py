@@ -149,6 +149,8 @@ def test_isolated_service(identity, monkeypatch, tmp_path):
             """
 import sys
 from index import app
+import index
+assert not hasattr(index, "application")
 from fastapi.testclient import TestClient
 assert [r.path for r in app.routes]==['/internal/v1/lifecycle']
 assert not any(k.startswith(('console.ops','console.backend.platform','gateway','ledger.db')) for k in sys.modules)
