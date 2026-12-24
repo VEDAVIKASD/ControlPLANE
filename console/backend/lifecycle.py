@@ -1,21 +1,31 @@
 """Customer-owned private ASGI application. Never mount on the public console."""
 
+import asyncio
 import base64
+import hashlib
 import secrets
 import time
 from uuid import uuid4
 
+from argon2 import PasswordHasher
 from cryptography.exceptions import InvalidSignature
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
-from sqlalchemy import delete, or_, select, text, update
+from sqlalchemy import delete, insert, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import load_only
 
-from console.backend.platform import dummy_password_hash
-from console.lifecycle_contract import PATH, Directory, Envelope, Monitor, Page, Result, permitted
-from gateway.platform_access import digest
+from console.lifecycle_contract import (
+    PATH,
+    Directory,
+    Envelope,
+    Monitor,
+    Page,
+    Result,
+    permitted,
+    signing_input,
+)
 from ledger.audit import AuditLedger, AuditRecord
 from ledger.platform_models import (
     Account,
@@ -29,6 +39,12 @@ from ledger.platform_models import (
     Workspace,
     WorkspaceKey,
 )
+
+dummy_password_hash = PasswordHasher().hash(secrets.token_urlsafe(32))
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
 
 
 def require(condition):
@@ -114,7 +130,11 @@ async def add_space(db, uid, cmd):
         db.add(Organization(id=oid, owner_id=uid, name=cmd.organization))
         await db.flush()
     wid = str(uuid4())
-    db.add(Workspace(id=wid, organization_id=oid, name=cmd.workspace, policy="customer_support"))
+    await db.execute(
+        insert(Workspace.__table__).values(
+            id=wid, organization_id=oid, name=cmd.workspace, policy="customer_support"
+        )
+    )
     await db.flush()
     db.add(Membership(workspace_id=wid, account_id=uid, role="owner"))
     return wid
@@ -158,6 +178,8 @@ async def apply(db, envelope):
     operation = str(cmd.operation)
     fingerprint = digest(actor + ":" + envelope.role + ":" + cmd.model_dump_json())
     await db.execute(text("SELECT pg_advisory_xact_lock(55780016)"))
+    if not 0 <= int(time.time()) - envelope.issued < 30:
+        raise HTTPException(403)
     old = await db.get(LifecycleEvent, operation)
     if old:
         require(old.fingerprint == fingerprint)
@@ -192,7 +214,6 @@ async def apply(db, envelope):
         owned = select(Workspace.id).join(Organization).where(Organization.owner_id == uid)
         wid = await db.scalar(owned.order_by(Workspace.id).limit(1))
         require(wid)
-        account.revision += 1
         if action == "offboard":
             await invalidate(db, uid, owned)
             await db.execute(
@@ -205,12 +226,7 @@ async def apply(db, envelope):
                 .execution_options(synchronize_session=False)
                 .where(or_(Membership.account_id == uid, Membership.workspace_id.in_(owned)))
             )
-            await db.execute(
-                update(Workspace)
-                .execution_options(synchronize_session=False)
-                .where(Workspace.id.in_(owned))
-                .values(provider_secret=None)
-            )
+            # Clearing is deferred until the database verifies both offboarding records.
             account.password_hash = dummy_password_hash
             account.recovery_hash = digest(secrets.token_urlsafe(32))
             account.lifecycle = "offboarded"
@@ -243,6 +259,7 @@ async def apply(db, envelope):
             else:
                 require(action in {"organization", "workspace"})
                 wid = await add_space(db, uid, cmd)
+        account.revision += 1
     event = LifecycleEvent(
         operation=operation,
         fingerprint=fingerprint,
@@ -277,7 +294,7 @@ async def apply(db, envelope):
     return receipt(event)
 
 
-def private_app(sessions, public_key):
+def private_app(sessions, public_key, origin, guard=None):
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False)
 
     @app.post(PATH)
@@ -287,6 +304,13 @@ def private_app(sessions, public_key):
                 {"detail": "Command unavailable."}, status, headers={"Cache-Control": "no-store"}
             )
 
+        if (
+            request.headers.getlist("host") != [origin.removeprefix("https://")]
+            or request.scope.get("raw_path", b"") != PATH.encode()
+            or request.url.query
+            or len(request.headers.getlist("x-cp-signature")) > 1
+        ):
+            return reject(403)
         if any(h in request.headers for h in ("origin", "cookie", "authorization")):
             return reject(403)
         raw = bytearray()
@@ -297,7 +321,7 @@ def private_app(sessions, public_key):
         try:
             public_key.verify(
                 base64.b64decode(request.headers.get("x-cp-signature", ""), validate=True),
-                bytes(raw),
+                signing_input(origin, bytes(raw)),
             )
             envelope = Envelope.model_validate_json(raw)
         except (InvalidSignature, ValueError, ValidationError):
@@ -308,22 +332,27 @@ def private_app(sessions, public_key):
         ):
             return reject(403)
         try:
-            async with sessions.begin() as db:
+            async with asyncio.timeout(4), sessions.begin() as db:
                 await db.execute(text("SET LOCAL statement_timeout = '3s'"))
+                if guard:
+                    await guard(db)
                 await db.execute(delete(ServiceNonce).where(ServiceNonce.expires <= now))
                 db.add(ServiceNonce(nonce=str(envelope.nonce), expires=now + 60))
                 await db.flush()
             # Consume the nonce even if a later business rule rejects the command.
-            async with sessions.begin() as db:
+            async with asyncio.timeout(4), sessions.begin() as db:
+                if isinstance(envelope.command, Monitor):
+                    await db.execute(
+                        text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                    )
+                if guard:
+                    await guard(db)
                 await db.execute(text("SET LOCAL statement_timeout = '3s'"))
                 if int(time.time()) - envelope.issued >= 30:
                     return reject(403)
                 if isinstance(envelope.command, Monitor):
                     from console.backend.monitoring import snapshot
 
-                    await db.execute(
-                        text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-                    )
                     result = await snapshot(db, envelope.command)
                 elif isinstance(envelope.command, Directory):
                     result = await directory(db, envelope.command)
@@ -332,7 +361,9 @@ def private_app(sessions, public_key):
             return JSONResponse(
                 result.model_dump(mode="json"), headers={"Cache-Control": "no-store"}
             )
-        except (HTTPException, IntegrityError):
+        except HTTPException as exc:
+            return reject(exc.status_code)
+        except IntegrityError:
             return reject(409)
         except Exception:  # noqa: BLE001 - never expose SQL or activation details
             return reject(503)
@@ -368,4 +399,10 @@ def local_service():
     public = Ed25519PublicKey.from_public_bytes(bytes.fromhex(os.environ["LIFECYCLE_PUBLIC_KEY"]))
     tls = ssl.create_default_context(cafile=os.environ["LIFECYCLE_DATABASE_CA"])
     engine = create_async_engine(url, hide_parameters=True, connect_args={"ssl": tls})
-    return private_app(get_sessionmaker(engine), public)
+    port = int(os.environ["LIFECYCLE_LOCAL_PORT"])
+    from console.backend.lifecycle_preview import verify
+
+    async def guard(db):
+        await verify(db, target.path[1:], target.username, target.hostname)
+
+    return private_app(get_sessionmaker(engine), public, f"https://127.0.0.1:{port}", guard)

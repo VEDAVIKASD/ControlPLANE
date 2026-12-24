@@ -180,6 +180,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               </button>
             </header>
             <main>
+              {process.env.NEXT_PUBLIC_LOCAL_REHEARSAL === "1" && <p role="note">Synthetic workspace · Simulated activity, usage and latency · Local signatures only · Never enter real credentials</p>}
               {a.feedback}
               <div className="row">
                 <h1 id="page-title" tabIndex={-1}>

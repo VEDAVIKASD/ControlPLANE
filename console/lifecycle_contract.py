@@ -226,5 +226,42 @@ class Snapshot(Wire):
     handler: Timing
     provider: Timing
     governance: Timing
-    trend: list[Day] = Field(max_length=7)
+    preledger: int | None = None
+    trend: list[Day] = Field(max_length=31)
     history: list[Transition] = Field(max_length=10)
+
+# Only these branch origins are valid for the proposed isolated Preview pair.
+BRANCH = "local/mvp-v1-rc"
+SERVICE = "https://cp-lifecycle-git-local-mvp-v1-rc-tle-error.vercel.app"
+STAFF = "https://cp-ops-git-local-mvp-v1-rc-tle-error.vercel.app"
+
+
+def signing_input(origin: str, raw: bytes) -> bytes:
+    return ("cp.lifecycle.v1\nPOST\n" + origin + PATH + "\n").encode("ascii") + raw
+
+
+def preview(origin: str):
+    import os
+    import re
+
+    # Direct uploads may lack a generated branch domain. Require the verified
+    # project ID AND its exact, branch-scoped custom alias in that case.
+    projects = {
+        STAFF: ("prj_E4jx1PJzPvupD8qeqDC56l7BRjRk", "OPS_ORIGIN"),
+        SERVICE: ("prj_eSF0zfLs9dgLkyX1Bsqatehw4mKw", "LIFECYCLE_ORIGIN"),
+    }
+    if origin not in projects:
+        raise RuntimeError("Untrusted Preview identity")
+    project, setting = projects[origin]
+    generated = os.getenv("VERCEL_BRANCH_URL")
+    if not (
+        os.getenv("VERCEL") == "1"
+        and os.getenv("VERCEL_ENV") == "preview"
+        and os.getenv("VERCEL_GIT_COMMIT_REF") == BRANCH
+        and re.fullmatch("[0-9a-f]{40}", os.getenv("VERCEL_GIT_COMMIT_SHA", ""))
+        and os.getenv("VERCEL_PROJECT_ID") == project
+        and os.getenv(setting) == origin
+        and (generated is None or generated == origin.removeprefix("https://"))
+        and "VERCEL_AUTOMATION_BYPASS_SECRET" not in os.environ
+    ):
+        raise RuntimeError("Untrusted Preview identity")

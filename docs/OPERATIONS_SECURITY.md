@@ -1,3 +1,9 @@
+# 15 December 2026 · Phase 5B Preview preparation
+
+[Hosted activation gates, deployment isolation, custody and rollback](LIFECYCLE_PREVIEW.md) supersede earlier local-only and deferred-hosting instructions below. Phase 5A is hosted at 6711729 with synthetic write restrictions still pending. PR #11 incorporates that source through 108d444. The reported cb8d830 object was unavailable locally and on GitHub. The transport changes were reconstructed in 7bf02f7 (local build b2ac37d, identical Git tree). No new hosted service, migration, staff account or customer writes authorized by this document. No 5B hosted acceptance.
+
+---
+
 # Phase 5B · Local customer access boundary
 
 The [customer lifecycle contract and role matrix](CUSTOMER_LIFECYCLE.md) supersede the future-design section and limited-role equivalence below on this branch. Staff security administration remains restricted to security admins. Support has directory read access. Provisioning admins can additionally create customers, organizations and workspaces. Viewers have no customer access. The authenticated staff API checks each requested action before signing and the separate customer service verifies it independently. The 14-file package contains the contract and client but no customer service implementation. No operator secret or customer database connection belongs in the staff environment.

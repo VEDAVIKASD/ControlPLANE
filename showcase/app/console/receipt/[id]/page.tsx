@@ -38,7 +38,7 @@ export default function ReceiptPage() {
   return <main className="min-h-screen bg-[#080b12] px-5 py-16 text-white">
     <article className="mx-auto max-w-2xl rounded-2xl border border-white/15 bg-white/[0.03] p-6 sm:p-10">
       <a className="text-sm text-cyan-300 underline" href="/#gateway-demo">Back to playground</a>
-      <h1 className="my-6 text-3xl font-bold">Audit receipt</h1>
+      <h1 className="my-6 text-3xl font-bold">Synthetic gateway receipt</h1>
       <p className="text-sm text-white/70">Request ID</p>
       <code className="break-all">{id}</code>
       <p className="my-6 border-t border-white/15 pt-5" role="status">{message}</p>
@@ -48,7 +48,6 @@ export default function ReceiptPage() {
         <div><dt className="text-white/65">Audit record</dt><dd>Persisted</dd></div>
         <div><dt className="text-white/65">Ledger chain through request</dt><dd>{receipt.chain === "verified" ? "Verified" : receipt.chain === "failed" ? "Verification failed" : "Verification unavailable"}</dd></div>
       </dl>}
-      {receipt && <a className="mt-6 inline-block text-cyan-300 underline" href={`/app/?request=${encodeURIComponent(id)}`}>Inspect in console</a>}
     </article>
   </main>;
 }

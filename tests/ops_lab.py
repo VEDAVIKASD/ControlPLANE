@@ -68,6 +68,7 @@ def lab(tmp, mp):
         db = await root(name)
         await db.execute(f"SET ROLE {owner}")
         await db.execute(Path("console/ops/schema.sql").read_text())
+        await db.execute(Path("console/ops/monitoring-indexes.sql").read_text())
         await db.execute(f"""GRANT USAGE ON SCHEMA ops TO {role},{op};
             GRANT SELECT,INSERT,UPDATE ON ops.staff TO {role},{op};
             GRANT SELECT,INSERT,UPDATE,DELETE ON ops.sessions, ops.throttle TO {role};

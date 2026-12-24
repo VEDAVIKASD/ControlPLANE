@@ -121,12 +121,11 @@ class AuditLedger:
         return event
 
 
-def verify_chain(events: list[AuditEvent]) -> bool:
+def verify_chain(events: list[AuditEvent], prev_hash: str = GENESIS_HASH) -> bool:
     """Recompute the hash chain over `events` (ordered by id ascending) and
     return whether every stored hash matches. Used by tests and, later, the
     console's ledger-integrity view."""
 
-    prev_hash = GENESIS_HASH
     for event in events:
         record = AuditRecord(
             request_id=event.request_id,

@@ -8,7 +8,7 @@ import { CameraRig } from "./CameraRig";
 import { Effects } from "./Effects";
 import { GovernanceNode } from "./GovernanceNode";
 import { GridFloor } from "./GridFloor";
-import { Hotspots } from "./Hotspots";
+import { createLabelRefs, HotspotLabels, Hotspots } from "./Hotspots";
 import { PillarRings } from "./PillarRings";
 import { viewport } from "@/lib/viewport-store";
 
@@ -30,6 +30,7 @@ function hasWebGL() {
  * the raw mouse move — that is what feeds the grid ripple and the parallax.
  */
 export function Scene() {
+  const [labels] = useState(createLabelRefs);
   const [supported, setSupported] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -60,10 +61,6 @@ export function Scene() {
   }
 
   return (
-    // No aria-hidden here: the drei <Html> hotspots inside the canvas are real
-    // interactive content (buttons with text), and hiding the subtree would take
-    // them away from assistive tech entirely. The <canvas> itself exposes
-    // nothing, so there is no decorative noise to suppress.
     <div className="fixed inset-0 z-0">
       {supported && (
         <Canvas
@@ -85,7 +82,7 @@ export function Scene() {
             <GridFloor />
             <GovernanceNode />
             <PillarRings />
-            <Hotspots />
+            <Hotspots labels={labels} />
             <Preload all />
           </Suspense>
 
@@ -97,6 +94,7 @@ export function Scene() {
           <AdaptiveEvents />
         </Canvas>
       )}
+      {supported && <HotspotLabels labels={labels} />}
     </div>
   );
 }

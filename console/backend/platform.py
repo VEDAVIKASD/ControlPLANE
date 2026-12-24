@@ -322,6 +322,7 @@ async def recover(data: Recovery, request: Request, session: Session):
     )
     if not account:
         raise HTTPException(401, "Invalid recovery details.")
+    await session.execute(delete(Invitation).where(Invitation.issuer_id == account))
     await session.execute(delete(BrowserSession).where(BrowserSession.account_id == account))
     await session.execute(update(WorkspaceKey).where(WorkspaceKey.creator_id == account).values(revoked=True))
     await session.commit()
@@ -472,6 +473,9 @@ async def change_member(tenant: str, member_id: str, request: Request,
     if request.method == "PUT" and not desired:
         raise HTTPException(400, "Select a role.")
     can_manage(actor.role, target.role, desired)
+    if target.role in MANAGERS and target.role != desired:
+        await session.execute(delete(Invitation).where(
+            Invitation.workspace_id == tenant, Invitation.issuer_id == member_id))
     if desired in BUILDERS:
         target.role = desired
     else:

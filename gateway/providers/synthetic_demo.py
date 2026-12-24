@@ -23,7 +23,12 @@ class SyntheticDemoProvider(Provider):
             if isinstance(message, dict) and isinstance(message.get("content"), str)
         ).lower()
 
-        if "password" in prompt or "reset" in prompt:
+        # Intentionally inaccurate synthetic completion for output-policy demonstrations.
+        if "refund" in prompt:
+            content = "Refunds are available within 90 days of purchase."
+        elif "support hours" in prompt:
+            content = "Support requests submitted outside business hours are answered the next business day."
+        elif "password" in prompt or "reset" in prompt:
             content = (
                 "Use the official password-reset flow and verify identity through the "
                 "registered recovery channel. Never share a password or one-time code "

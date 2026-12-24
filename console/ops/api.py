@@ -27,7 +27,7 @@ COOKIE = "__Host-cp_ops"
 PASSWORD = PasswordHasher()
 PUBLIC = {"login", "begin", "finish"}
 MEMBER = {"monitor", "incident_list", "customers", "customer_change", "me", "logout", "end_session"}
-SECURITY = {"incident_change", "incident_scan", "directory", "invite", "change", "history"}
+SECURITY = {"incident_change", "incident_scan", "directory", "invite", "change", "history", "retire"}
 
 
 @lru_cache(maxsize=1)
@@ -88,7 +88,7 @@ async def boundary(request: Request):
                 raise HTTPException(403, "Restricted monitoring scope.")
             # No staff lock is held across a remote telemetry read.
             try:
-                request.state.metrics = await lifecycle.send(actor, cmd)
+                request.state.metrics = await lifecycle.send(actor, cmd, request.headers.getlist("x-vercel-oidc-token"))
                 request.state.conflict = request.state.metrics is None
             except Exception:  # noqa: BLE001 - never relay transport failures
                 request.state.metrics = None
@@ -334,7 +334,7 @@ async def end_session(request: Request, sid: UUID, data: c.Change):
 @router.get("/staff")
 async def directory(request: Request):
     return [
-        dict(r)
+        {**dict(r), "synthetic": c.synthetic(r)}
         for r in await request.state.db.fetch(
             "SELECT id,email,role,state,revision FROM ops.staff ORDER BY email"
         )
@@ -343,6 +343,8 @@ async def directory(request: Request):
 
 @router.post("/staff")
 async def invite(request: Request, data: Invite):
+    if data.email in c.QA and data.role != c.QA[data.email][1]:
+        raise HTTPException(409, "Reserved QA identity.")
     try:
         ticket = await c.provision(
             request.state.db, data.email, data.role, request.state.user["id"], data.justification()
@@ -352,16 +354,59 @@ async def invite(request: Request, data: Invite):
     return {"ticket": ticket}
 
 
+class Retirement(c.Change):
+    revision: int = Field(gt=0, le=2147483647)
+    reason: Literal["offboarding"]
+
+
+@router.post("/staff/{uid}/retire")
+async def retire(request: Request, uid: UUID, data: Retirement):
+    # boundary holds the staff transaction lock from authentication through audit.
+    db, user = request.state.db, request.state.user
+    row = await db.fetchrow(
+        "SELECT id,email,role,state,revision FROM ops.staff WHERE id=$1 FOR UPDATE", uid
+    )
+    if not row or uid == user["id"] or user["role"] != c.ADMIN or not c.synthetic(row):
+        raise HTTPException(403, "Retirement restricted.")
+    if (
+        row["revision"] == -data.revision
+        and row["state"] == "suspended"
+        and await db.fetchval(
+            """SELECT EXISTS(SELECT FROM ops.audit WHERE actor=$1 AND subject=$2
+               AND action='retire_qa' AND reason=$3)""",
+            str(user["id"]),
+            str(uid),
+            data.justification(),
+        )
+    ):
+        return {"ok": True}
+    if row["revision"] != data.revision:
+        raise HTTPException(409, "Refresh staff access.")
+    # Legacy clients and the accepted server require a strictly positive revision.
+    # A negative revision blocks restoration even through that earlier deployment.
+    await db.execute(
+        """UPDATE ops.staff SET state='suspended',revision=-revision,
+           password_hash=NULL,factor=NULL,last_step=-1,ticket=NULL,deadline=NULL
+           WHERE id=$1""",
+        uid,
+    )
+    await db.execute("DELETE FROM ops.sessions WHERE staff_id=$1", uid)
+    await c.audit(db, user["id"], "retire_qa", uid, data.justification())
+    return {"ok": True}
+
+
 @router.post("/staff/{uid}")
 async def change(request: Request, uid: UUID, data: Update):
     db, user = request.state.db, request.state.user
     if uid == user["id"]:
         raise HTTPException(403, "Self-management is restricted.")
-    row = await db.fetchrow("SELECT state,role,revision FROM ops.staff WHERE id=$1", uid)
-    if not row or data.revision != row["revision"]:
+    row = await db.fetchrow("SELECT id,email,state,role,revision FROM ops.staff WHERE id=$1", uid)
+    if not row or row["revision"] <= 0 or data.revision != row["revision"]:
         raise HTTPException(409, "Refresh staff access.")
     state, role = row["state"], row["role"]
     action = data.action
+    if action == "role" and c.synthetic(row):
+        raise HTTPException(403, "Fixed QA role.")
     if action == "role" and state == "active" and data.role and data.role != role:
         role = data.role
         action += "." + role
@@ -442,7 +487,7 @@ async def dispatch(request):
     if isinstance(cmd, CustomerChange):
         reason = cmd.reason + " " + reason + " " + str(cmd.account or "new")
     try:
-        result = await lifecycle.send(actor, cmd)
+        result = await lifecycle.send(actor, cmd, request.headers.getlist("x-vercel-oidc-token"))
     except Exception:  # noqa: BLE001 - keep transport and validation errors private
         await c.audit(request.state.db, actor["id"], "unknown." + cmd.action, subject, reason)
         return JSONResponse({"detail": "Check history before retrying."}, 503)

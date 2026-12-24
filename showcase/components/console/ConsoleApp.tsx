@@ -181,7 +181,7 @@ function Panel({ title, children, right }: { title: string; children: React.Reac
   );
 }
 
-export function ConsoleApp() {
+export function ConsoleApp({ syntheticOnly = false }: { syntheticOnly?: boolean }) {
   const [mode, setMode] = useState<Mode>("checking");
   const [probeError, setProbeError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
@@ -240,6 +240,12 @@ export function ConsoleApp() {
   // is called. A static showcase deploy usually has nothing on :8001, so
   // this settles into "demo" within ~3s unless retried.
   useEffect(() => {
+    if (syntheticOnly) {
+      setTenants(TENANTS);
+      setPolicies(FALLBACK_POLICIES);
+      setMode("demo");
+      return;
+    }
     let cancelled = false;
     consoleApi
       .tenants()
@@ -258,7 +264,7 @@ export function ConsoleApp() {
     return () => {
       cancelled = true;
     };
-  }, [probeAttempt]);
+  }, [probeAttempt, syntheticOnly]);
 
   useEffect(() => {
     if (mode !== "live") return;
@@ -325,7 +331,7 @@ export function ConsoleApp() {
   }, [mode, tenant]);
 
   useEffect(() => {
-    if (mode !== "demo") return;
+    if (mode !== "demo" || syntheticOnly) return;
     const id = window.setInterval(() => {
       setDemoRequests((rows) =>
         rows.map((r, i) => (i < 10 ? { ...r, latency: Number(Math.max(5.8, r.latency + (((Date.now() + i) % 7) - 3) * 0.1).toFixed(1)) } : r))
@@ -333,7 +339,7 @@ export function ConsoleApp() {
       setLastUpdate(new Date());
     }, 5000);
     return () => window.clearInterval(id);
-  }, [mode]);
+  }, [mode, syntheticOnly]);
 
   const demoSummary = summaryFor(tenant || undefined);
   const filteredDemo = useMemo(
@@ -441,14 +447,14 @@ export function ConsoleApp() {
             <div className="cp-brand-title">
               ControlPlane.ai <span>Governance Console</span>
             </div>
-            <div className="cp-brand-sub">Live audit ledger · policy calibration · request inspection</div>
+            <div className="cp-brand-sub">{isLive ? "Live audit ledger" : "Simulated ledger"} · policy calibration · request inspection</div>
           </div>
         </div>
         <div className="cp-top-actions">
           <div className={`cp-live ${isLive ? "" : "cp-status-demo"}`} style={!isLive ? { color: "#e0b25c", background: "#1c1608", borderColor: "#43350f" } : undefined}>
             <span style={!isLive ? { background: "#e0b25c" } : undefined} /> {isLive ? "Audit ledger connected" : "Synthetic demo"}
           </div>
-          <select value={tenant} onChange={(e) => selectTenant(e.target.value)}>
+          <select aria-label="Tenant" value={tenant} onChange={(e) => selectTenant(e.target.value)}>
             <option value="">All tenants</option>
             {tenants.map((t) => (
               <option key={t} value={t}>
@@ -470,7 +476,7 @@ export function ConsoleApp() {
             <p>Monitor decisions, tune tenant scrutiny, and inspect the evidence behind every response.</p>
           </div>
           <div className="cp-live-meta">
-            <span className="cp-live-dot" /> {isLive ? "LIVE" : "DEMO"} · updated{" "}
+            <span className="cp-live-dot" /> {isLive ? "LIVE" : "DEMO"} · {isLive ? "updated" : "opened"}{" "}
             {lastUpdate ? lastUpdate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—"}
           </div>
         </div>
@@ -489,7 +495,7 @@ export function ConsoleApp() {
               </>
             )}
           </span>
-          {!isLive && (
+          {syntheticOnly ? <a href="/#gateway-demo">Gateway demo</a> : !isLive && (
             <button
               type="button"
               onClick={retryProbe}
@@ -512,7 +518,7 @@ export function ConsoleApp() {
               ["review", "Human Review"],
             ] as [Tab, string][]
           ).map(([key, label]) => (
-            <button key={key} type="button" className={`cp-tab ${tab === key ? "active" : ""}`} onClick={() => setTab(key)}>
+            <button key={key} type="button" aria-pressed={tab === key} className={`cp-tab ${tab === key ? "active" : ""}`} onClick={() => setTab(key)}>
               {label}
             </button>
           ))}
@@ -648,7 +654,7 @@ export function ConsoleApp() {
                       ? recalibration
                         ? recalibration.message
                         : "Agree/disagree decisions are persisted to the audit ledger."
-                      : "Agree / disagree decisions are persisted to the audit path."}
+                      : "Practice reviews stay in this tab until reload."}
                   </span>
                 </div>
               </Panel>
@@ -670,7 +676,7 @@ export function ConsoleApp() {
             <div className="cp-footer">
               <span>ControlPlane.ai · AI Governance & Safety Gateway</span>
               <span>
-                <Database size={12} /> {isLive ? "append-only audit ledger · live query" : "append-only audit surface · demo stream for showcase"}
+                <Database size={12} /> {isLive ? "append-only audit ledger · live query" : "Synthetic records · illustrative only"}
               </span>
             </div>
           </>
@@ -1112,7 +1118,7 @@ export function ConsoleApp() {
                   </div>
                 </div>
                 <div className="cp-drawer-note">
-                  <CircleHelp size={14} /> Inspection data is deterministic showcase data; connect console/backend on :8001 for live ledger data.
+                  <CircleHelp size={14} /> Simulated inspection. No customer data or signed receipts.
                 </div>
               </>
             ) : null}

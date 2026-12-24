@@ -142,7 +142,9 @@ export function Playground() {
       <div className="row">
         <Segments
           label="Playground mode"
-          values={["Offline examples", "Live request"]}
+          values={process.env.NEXT_PUBLIC_LOCAL_REHEARSAL === "1"
+            ? ["Offline examples"]
+            : ["Offline examples", "Live request"]}
           value={mode}
           set={(v) => {
             if (!a.busy) {
